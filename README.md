@@ -19,6 +19,11 @@ python build_evidence.py       # 追加提单证据层（ports/buyers/bl_records
 
 > 生成脚本会覆盖 `demo.db`，重跑后需要重启 uvicorn。
 
+## 给下一轮提示词作者的说明（Agent notes）
+
+- **English / for the prompt author:** `AGENT_NOTES.md` — what is real vs simulated, known weaknesses ranked by demo risk, traps that already cost time, three ready-to-use next briefs, and open questions.
+- 中文一句话：这份文件是给"写提示词的人"看的交接记录，不是产品文档；改需求前先读它，能省一轮返工。
+
 ---
 
 # 银行外贸企业画像 · 演示数据包
