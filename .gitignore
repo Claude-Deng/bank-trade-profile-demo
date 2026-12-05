@@ -5,3 +5,4 @@ venv/
 *.log
 tools/out/
 .DS_Store
+backups/
