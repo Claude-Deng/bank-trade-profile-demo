@@ -464,33 +464,45 @@ def _label(conn, table, key, code):
             "label_vi": row["label_vi"] or base}
 
 
-def dashboard(conn):
-    """Everything the landing page needs, computed from stored rows only."""
-    if _DASH_CACHE.get("value"):
-        return _DASH_CACHE["value"]
+def dashboard(conn, country="VN"):
+    """Landing page. Vietnam-first by default; `country=None` gives the global view."""
+    key = country or "*"
+    if _DASH_CACHE.get(key):
+        return _DASH_CACHE[key]
 
-    def one(sql, args=()):
-        row = conn.execute(sql, args).fetchone()
+    scope = "" if not country else " AND country_code = ?"
+    args = () if not country else (country,)
+
+    def one(sql, extra=()):
+        row = conn.execute(sql, tuple(extra) + args).fetchone()
         return row[0] if row else 0
 
     totals = {
-        "entities": one("SELECT COUNT(*) FROM entities"),
-        "entities_with_trade": one("SELECT COUNT(DISTINCT entity_id) FROM trade_records"),
-        "entities_with_bl": one("SELECT COUNT(DISTINCT entity_id) FROM bl_records"),
-        "trade_records": one("SELECT COUNT(*) FROM trade_records"),
-        "bl_records": one("SELECT COUNT(*) FROM bl_records"),
-        "buyers": one("SELECT COUNT(*) FROM buyers"),
+        "entities": one("SELECT COUNT(*) FROM entities WHERE 1=1" + ("" if not country else " AND country_code = ?")),
+        "entities_with_trade": one("SELECT COUNT(DISTINCT entity_id) FROM trade_records WHERE 1=1" + scope),
+        "entities_with_bl": one("SELECT COUNT(DISTINCT entity_id) FROM bl_records WHERE 1=1" + scope.replace("country_code", "origin_country")),
+        "trade_records": one("SELECT COUNT(*) FROM trade_records WHERE 1=1" + scope),
+        "bl_records": one("SELECT COUNT(*) FROM bl_records WHERE 1=1" + scope.replace("country_code", "origin_country")),
+        "buyers": one("SELECT COUNT(DISTINCT importer_id) FROM bl_records WHERE 1=1" + scope.replace("country_code", "origin_country")),
         "partner_countries": one("SELECT COUNT(DISTINCT partner_country) FROM trade_records "
-                                 "WHERE partner_country <> ''"),
+                                 "WHERE partner_country <> ''" + scope),
         "relationships": one("SELECT COUNT(*) FROM (SELECT DISTINCT entity_id, partner_country "
-                             "FROM trade_records WHERE partner_country <> '')"),
+                             "FROM trade_records WHERE partner_country <> ''" + scope + ")"),
         "value_usd": one("SELECT ROUND(SUM(amount_usd), 2) FROM trade_records "
-                         "WHERE transit_flag = 0 AND amount_usd > 0"),
-        "months": one("SELECT COUNT(DISTINCT month) FROM trade_records"),
-        "first_month": one("SELECT MIN(month) FROM trade_records"),
-        "last_month": one("SELECT MAX(month) FROM trade_records"),
+                         "WHERE transit_flag = 0 AND amount_usd > 0" + scope),
+        "months": one("SELECT COUNT(DISTINCT month) FROM trade_records WHERE 1=1" + scope),
+        "first_month": one("SELECT MIN(month) FROM trade_records WHERE 1=1" + scope),
+        "last_month": one("SELECT MAX(month) FROM trade_records WHERE 1=1" + scope),
     }
-    totals["countries"] = one("SELECT COUNT(DISTINCT country_code) FROM entities")
+    totals["countries"] = one("SELECT COUNT(DISTINCT country_code) FROM entities") if not country else 1
+
+    global_totals = {
+        "entities": conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0],
+        "trade_records": conn.execute("SELECT COUNT(*) FROM trade_records").fetchone()[0],
+        "value_usd": round(conn.execute("SELECT SUM(amount_usd) FROM trade_records "
+                                        "WHERE transit_flag = 0 AND amount_usd > 0").fetchone()[0] or 0, 2),
+        "countries": conn.execute("SELECT COUNT(DISTINCT country_code) FROM entities").fetchone()[0],
+    }
 
     by_country = []
     total_value = totals["value_usd"] or 1
@@ -498,8 +510,8 @@ def dashboard(conn):
             SELECT partner_country AS code, SUM(amount_usd) AS usd, COUNT(*) AS records,
                    COUNT(DISTINCT entity_id) AS entities
             FROM trade_records
-            WHERE transit_flag = 0 AND amount_usd > 0 AND partner_country <> ''
-            GROUP BY partner_country ORDER BY usd DESC LIMIT 12"""):
+            WHERE transit_flag = 0 AND amount_usd > 0 AND partner_country <> ''""" + scope + """
+            GROUP BY partner_country ORDER BY usd DESC LIMIT 12""", args):
         lab = _label(conn, "countries", "code", row["code"])
         by_country.append({"code": row["code"], "usd": round(row["usd"], 2),
                            "records": row["records"], "entities": row["entities"],
@@ -510,8 +522,8 @@ def dashboard(conn):
     for row in conn.execute("""
             SELECT hs_chapter AS code, SUM(amount_usd) AS usd, COUNT(*) AS records
             FROM trade_records
-            WHERE transit_flag = 0 AND amount_usd > 0 AND hs_chapter <> ''
-            GROUP BY hs_chapter ORDER BY usd DESC LIMIT 8"""):
+            WHERE transit_flag = 0 AND amount_usd > 0 AND hs_chapter <> ''""" + scope + """
+            GROUP BY hs_chapter ORDER BY usd DESC LIMIT 8""", args):
         lab = _label(conn, "hs_chapters", "chapter", row["code"])
         chapters.append({"code": row["code"], "usd": round(row["usd"], 2),
                          "records": row["records"],
@@ -524,23 +536,40 @@ def dashboard(conn):
             SELECT month,
                    SUM(CASE WHEN lower(direction) IN ('e','export') THEN amount_usd ELSE 0 END) AS export,
                    SUM(CASE WHEN lower(direction) IN ('i','import') THEN amount_usd ELSE 0 END) AS import
-            FROM trade_records WHERE transit_flag = 0 AND amount_usd > 0
-            GROUP BY month ORDER BY month""")]
+            FROM trade_records WHERE transit_flag = 0 AND amount_usd > 0""" + scope + """
+            GROUP BY month ORDER BY month""", args)]
 
+    # Featured: the eight core stories first, then the largest remaining companies.
     featured = []
-    for row in conn.execute("""
-            SELECT e.uid, e.legal_name AS name, e.english_name, e.country_code,
-                   e.province, e.industry, e.data_status,
-                   SUM(t.amount_usd) AS usd, COUNT(*) AS records,
-                   COUNT(DISTINCT t.partner_country) AS partners
-            FROM trade_records t JOIN entities e ON e.entity_id = t.entity_id
-            WHERE t.transit_flag = 0 AND t.amount_usd > 0
-            GROUP BY e.uid ORDER BY usd DESC LIMIT 6"""):
-        featured.append({"uid": row["uid"], "name": row["name"],
-                         "english_name": row["english_name"], "country_code": row["country_code"],
-                         "province": row["province"], "industry": row["industry"],
-                         "data_status": row["data_status"], "usd": round(row["usd"], 2),
-                         "records": row["records"], "partners": row["partners"]})
+    seen = set()
+    for sql in (
+        """SELECT e.uid, e.legal_name AS name, e.english_name, e.country_code, e.province,
+                  e.industry, e.data_status,
+                  COALESCE(SUM(t.amount_usd), 0) AS usd, COUNT(t.record_id) AS records,
+                  COUNT(DISTINCT t.partner_country) AS partners
+           FROM entities e LEFT JOIN trade_records t ON t.entity_id = e.entity_id
+           WHERE e.entity_id LIKE 'CORE%' GROUP BY e.uid ORDER BY e.entity_id LIMIT 8""",
+        """SELECT e.uid, e.legal_name AS name, e.english_name, e.country_code, e.province,
+                  e.industry, e.data_status,
+                  SUM(t.amount_usd) AS usd, COUNT(*) AS records,
+                  COUNT(DISTINCT t.partner_country) AS partners
+           FROM trade_records t JOIN entities e ON e.entity_id = t.entity_id
+           WHERE t.transit_flag = 0 AND t.amount_usd > 0 AND e.entity_id NOT LIKE 'CORE%'
+           """ + ("" if not country else "AND e.country_code = ?") + """
+           GROUP BY e.uid ORDER BY usd DESC LIMIT 4""",
+    ):
+        cur = conn.execute(sql, args if "e.entity_id NOT LIKE" in sql else ())
+        for row in cur:
+            if row["uid"] in seen:
+                continue
+            seen.add(row["uid"])
+            featured.append({"uid": row["uid"], "name": row["name"],
+                             "english_name": row["english_name"], "country_code": row["country_code"],
+                             "province": row["province"], "industry": row["industry"],
+                             "data_status": row["data_status"], "usd": round(row["usd"] or 0, 2),
+                             "records": row["records"], "partners": row["partners"]})
+        if len(featured) >= 8:
+            break
 
     top = by_country[0] if by_country else None
     insights = []
@@ -556,10 +585,11 @@ def dashboard(conn):
                          "share": chapters[0]["share_pct"], "label": chapters[0]["label"],
                          "label_en": chapters[0]["label_en"]})
 
-    value = {"totals": totals, "by_country": by_country, "chapters": chapters,
-             "monthly": monthly, "featured": featured, "insights": insights,
+    value = {"scope": country or "GLOBAL", "totals": totals, "global_totals": global_totals,
+             "by_country": by_country, "chapters": chapters, "monthly": monthly,
+             "featured": featured, "insights": insights,
              "tiers": _tier_counts(conn), "data_status": "synthetic"}
-    _DASH_CACHE["value"] = value
+    _DASH_CACHE[key] = value
     return value
 
 
@@ -568,6 +598,30 @@ def _tier_counts(conn):
     for row in conn.execute("SELECT identity_status, COUNT(*) AS n FROM entities GROUP BY 1"):
         out[row["identity_status"] or "none"] = row["n"]
     return out
+
+
+def _network_edges(partners, suppliers, buyers):
+    """One flat edge list so the UI can draw and explain every line the same way."""
+    edges = []
+    for p_ in partners:
+        edges.append({"id": "c-" + p_["code"], "kind": "country", "code": p_["code"],
+                      "label": p_["label"], "label_en": p_["label_en"],
+                      "usd": p_["usd"], "records": p_["records"],
+                      "first": p_["first"], "last": p_["last"], "direction": p_["direction"]})
+    for sp in suppliers:
+        edges.append({"id": "s-" + (sp["uid"] or sp["code"]), "kind": "supplier",
+                      "code": sp["code"], "uid": sp["uid"], "name": sp["name"],
+                      "label": sp["label"], "label_en": sp["label_en"],
+                      "usd": sp["usd"], "records": sp["records"],
+                      "first": sp["first"], "last": sp["last"], "direction": "import"})
+    for b in buyers:
+        edges.append({"id": "b-" + b["buyer_id"], "kind": "buyer", "code": b["country_code"],
+                      "uid": b["buyer_id"], "name": b["name"],
+                      "label": b["name"], "label_en": b["name"],
+                      "usd": b["usd"], "records": b["bls"],
+                      "first": (b["first"] or "")[:7], "last": (b["last"] or "")[:7],
+                      "direction": "export"})
+    return edges
 
 
 def network(conn, entity_uid, limit=40):
@@ -593,6 +647,29 @@ def network(conn, entity_uid, limit=40):
                          "first": row["first"], "last": row["last"],
                          "direction": ("both" if row["export_usd"] and row["import_usd"]
                                        else ("export" if row["export_usd"] else "import"))})
+    suppliers = []
+    for row in conn.execute("""
+            SELECT COALESCE(t.partner_entity_uid, '') AS uid, t.partner_country AS code,
+                   SUM(t.amount_usd) AS usd, COUNT(*) AS records,
+                   MIN(t.month) AS first, MAX(t.month) AS last
+            FROM trade_records t
+            WHERE t.entity_id = ? AND t.transit_flag = 0 AND t.amount_usd > 0
+              AND lower(t.direction) IN ('i','import')
+            GROUP BY COALESCE(t.partner_entity_uid, ''), t.partner_country
+            ORDER BY usd DESC LIMIT ?""", (ent["entity_id"], limit)):
+        lab = _label(conn, "countries", "code", row["code"])
+        name = None
+        if row["uid"]:
+            e = conn.execute("SELECT legal_name, english_name FROM entities WHERE uid = ?",
+                             (row["uid"],)).fetchone()
+            if e:
+                name = e["english_name"] or e["legal_name"]
+        suppliers.append({"uid": row["uid"] or None, "name": name, "code": row["code"],
+                          "label": name or lab["label"], "label_en": name or lab["label_en"],
+                          "label_vi": name or lab["label_vi"],
+                          "usd": round(row["usd"], 2), "records": row["records"],
+                          "first": row["first"], "last": row["last"]})
+
     buyers = []
     for row in conn.execute("""
             SELECT b.buyer_id, b.name, b.city, b.state, b.country, b.country_code,
@@ -625,7 +702,8 @@ def network(conn, entity_uid, limit=40):
                    "total_usd": round(float(agg["total_usd"] or 0), 2),
                    "months": int(agg["months"] or 0),
                    "first_month": agg["first_month"], "last_month": agg["last_month"]},
-        "partners": partners, "buyers": buyers,
+        "partners": partners, "suppliers": suppliers, "buyers": buyers,
+        "edges": _network_edges(partners, suppliers, buyers),
         "note": "edges are observed trade flows, not ownership or contracts",
     }
 

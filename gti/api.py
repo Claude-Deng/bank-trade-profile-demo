@@ -77,16 +77,21 @@ def v1_coverage(country: str | None = None):
     A country can be `enabled` (pipeline wired) with zero rows; the two are
     reported separately on purpose.
     """
-    if country:
+    if country and country.upper() not in ("ALL", "GLOBAL"):
         _require_country(country)
-        country = country.upper()
+    country = None if (country or "").upper() in ("ALL", "GLOBAL") else (country or "").upper() or None
     conn = _conn()
     try:
         rows = repo.coverage(conn, country)
         items = []
         for row in rows:
             code = row["country_code"]
-            cfg = config.get_country(code, require_enabled=False)
+            try:
+                cfg = config.get_country(code, require_enabled=False)
+            except config.CountryConfigError:
+                cfg = {"country_code": code, "country_name": code, "enabled": False,
+                       "default_language": "en", "default_currency": "USD",
+                       "company_identifier_types": []}
             statuses = {r["data_status"] or "unknown": r["n"] for r in conn.execute(
                 "SELECT data_status, COUNT(*) AS n FROM entities WHERE country_code = ? "
                 "GROUP BY data_status", (code,))}
@@ -132,9 +137,9 @@ def v1_search(q: str = Query(..., min_length=1),
               offset: int = Query(0, ge=0),
               query_type: str | None = Query(None, pattern="^(tax_id|legal_name|native_name|english_name|alias)$"),
               match_type: str | None = None):
-    if country:
+    if country and country.upper() not in ("ALL", "GLOBAL"):
         _require_country(country)
-        country = country.upper()
+    country = None if (country or "").upper() in ("ALL", "GLOBAL") else (country or "").upper() or None
     if match_type:
         allowed = ("verified_exact", "synthetic_exact_match", "high_confidence",
                    "possible_match", "unverified")
@@ -154,12 +159,13 @@ def v1_search(q: str = Query(..., min_length=1),
 
 
 @router.get("/entities")
-def v1_entities(q: str = "", country: str | None = None, industry: str | None = None,
+def v1_entities(q: str = "", country: str | None = "VN", industry: str | None = None,
                 sort: str = "trade", limit: int = Query(25, ge=1, le=200),
                 offset: int = Query(0, ge=0)):
     """Paged company directory (filters are exact; use /entities/search for fuzzy matching)."""
-    if country:
+    if country and country.upper() not in ("ALL", "GLOBAL"):
         _require_country(country)
+    country = None if (country or "").upper() in ("ALL", "GLOBAL") else (country or "").upper() or None
     if sort not in ("trade", "name", "months"):
         raise HTTPException(400, "invalid sort; use trade | name | months")
     con = _conn()
@@ -196,11 +202,14 @@ def v1_shipments(uid: str):
 
 
 @router.get("/dashboard")
-def v1_dashboard():
-    """Aggregates for the landing page — computed from stored rows, nothing invented."""
+def v1_dashboard(country: str = "VN"):
+    """Aggregates for the landing page. Vietnam-first by default; `country=GLOBAL` for all markets."""
+    c = (country or "VN").upper()
+    if c != "GLOBAL":
+        _require_country(c)
     conn = _conn()
     try:
-        return repo.dashboard(conn)
+        return repo.dashboard(conn, None if c == "GLOBAL" else c)
     finally:
         conn.close()
 

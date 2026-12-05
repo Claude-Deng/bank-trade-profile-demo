@@ -221,6 +221,7 @@
   };
 
   async function renderDashboard(view) {
+    const d0 = state._lastDash || null;
     view.innerHTML = `
       <div class="hero">
         <h2>${esc(T("dash.title"))}</h2>
@@ -230,6 +231,12 @@
           <button id="hero-go">${esc(T("search.button"))}</button>
         </div>
         <p style="margin-top:10px;margin-bottom:0">${esc(T("search.hint"))}</p>
+        <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap" id="scope-row">
+          ${[["VN", "dash.scope.vn"], ["GLOBAL", "dash.scope.global"]].map(([k, key]) => `
+            <button class="btn ${((state.scope || "VN") === k) ? "dark" : "ghost"} scope-btn" data-scope="${k}">
+              ${esc(T(key))}</button>`).join("")}
+          <span class="badge mut" id="scope-note">${esc(T("dash.scope.loading"))}</span>
+        </div>
       </div>
       <div id="dash-body">
         <div class="grid g4">
@@ -244,11 +251,23 @@
     });
     $("#hero-q").addEventListener("keydown", (ev) => { if (ev.key === "Enter") $("#hero-go").click(); });
 
+    const scope = state.scope || "VN";
+    document.querySelectorAll(".scope-btn").forEach((b) => b.classList.toggle("dark", b.dataset.scope === scope));
     let d;
-    try { d = await get("/dashboard"); } catch (err) {
+    try { d = await get("/dashboard?country=" + scope); } catch (err) {
       $("#dash-body").innerHTML = `<div class="card"><div class="empty">${esc(String(err.message || err))}</div></div>`;
       return;
     }
+    state._lastDash = d;
+    const sn = $("#scope-note");
+    if (sn) sn.textContent = T("dash.scope.note", { n: num(d.global_totals.entities) });
+    document.querySelectorAll(".scope-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        if (b.dataset.scope === scope) return;
+        state.scope = b.dataset.scope;
+        route();
+      });
+    });
     const t = d.totals;
     const kpis = [
       { k: T("dash.kpi.entities"), v: num(t.entities), s: T("dash.kpi.entities.sub", { n: num(t.entities_with_trade) }) },
@@ -382,7 +401,7 @@
       </div>
       <div class="card"><div id="clist"><div class="empty">${esc(T("common.loading"))}</div></div></div>`;
 
-    const paramsObj = { q: q, country: params.get("country") || "", industry: params.get("industry") || "", sort: "trade", offset: 0 };
+    const paramsObj = { q: q, country: params.has("country") ? params.get("country") : "VN", industry: params.get("industry") || "", sort: "trade", offset: 0 };
     let last = null;
 
     const loading = () => { $("#clist").innerHTML = `<div class="empty">${esc(T("common.loading"))}</div>`; };
@@ -426,8 +445,9 @@
 
     function fillFacets(d) {
       const cs = $("#ccountry"), is = $("#cindustry");
+    const scopeDefault = paramsObj.country;
       if (!cs.options.length) {
-        cs.innerHTML = `<option value="">${esc(T("common.country"))}: ${esc(T("common.total"))}</option>` +
+        cs.innerHTML = `<option value="">${esc(T("common.all_countries"))}</option>` +
           d.facets.countries.map((c) => `<option value="${esc(c.code)}">${esc(c.code)} (${c.entities})</option>`).join("");
         cs.value = paramsObj.country;
       }
@@ -622,7 +642,14 @@
             <dt>${esc(T("common.total"))}</dt><dd>${esc(money(data.center.total_usd))}</dd>
             <dt>${esc(T("net.bls"))}</dt><dd>${esc((data.buyers || []).length)}</dd>
           </div></div>
-        <div class="side-block"><h4>${esc(T("common.country"))}</h4>
+        <div class="side-block"><h4>${esc(T("net.suppliers"))}</h4>
+        ${(data.suppliers || []).length
+          ? (data.suppliers || []).slice(0, 6).map((sp) => `<div class="rowline">
+              <span>${esc(sp.name || label(sp))} <i class="mut">${esc(sp.code)}</i></span>
+              <b>${esc(money(sp.usd))}</b></div>`).join("")
+          : `<div class="mut">${esc(T("common.none"))}</div>`}
+      </div>
+      <div class="side-block"><h4>${esc(T("common.country"))}</h4>
           ${(data.partners || []).slice(0, 6).map((p) => `<div style="display:flex;gap:8px;font-size:12.5px;padding:3px 0">
             <span style="flex:1;color:var(--ink-2)">${esc(label(p))}</span>
             <b>${esc(money(p.usd))}</b></div>`).join("")}</div>`;

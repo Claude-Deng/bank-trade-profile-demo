@@ -1,6 +1,12 @@
 /* GTI Demo 1.0 — dictionary. English is the demo default. */
 window.I18N = {
   en: {
+    "net.suppliers": "Suppliers (import side)",
+    "dash.scope.loading": "…",
+    "dash.scope.vn": "Vietnam",
+    "dash.scope.global": "Global",
+    "dash.scope.note": "Global dataset: {n} entities",
+    "common.all_countries": "All countries",
     "company.id_chip": "ID",
     "company.kpi.top_note": "Largest: {label} at {share}",
     "app.title": "Global Trade Intelligence",
@@ -67,7 +73,7 @@ window.I18N = {
     "dash.kpi.value": "Recorded trade value",
     "dash.kpi.entities.sub": "{n} with trade activity",
     "dash.kpi.trade.sub": "USD {v} recorded",
-    "dash.kpi.countries.sub": "origins and destinations across {n} reporting countries",
+    "dash.kpi.countries.sub": "markets with recorded trade",
     "dash.kpi.rels.sub": "company ↔ country pairs",
     "dash.kpi.value.sub": "declared, synthetic",
     "dash.flow": "Trade flow",
@@ -87,7 +93,7 @@ window.I18N = {
     "dash.insight.top_partner": "{label} is the largest corridor at {share}% of recorded value.",
     "dash.insight.coverage": "{value} of {total} companies carry trade records.",
     "dash.insight.records": "{value} trade records and {bl} bills of lading are loaded.",
-    "dash.insight.top_chapter": "{label} leads product share at {share}%.",
+    "dash.insight.top_chapter": "{v} leads product share.",
     "dash.tier.verified": "Verified identities",
     "dash.tier.synthetic": "Synthetic ID match",
     "dash.tier.unverified": "Unverified identities",
@@ -196,6 +202,12 @@ window.I18N = {
     "foot.coverage": "Data coverage"
   },
   vi: {
+    "net.suppliers": "Nhà cung cấp (nhập khẩu)",
+    "dash.scope.loading": "…",
+    "dash.scope.vn": "Việt Nam",
+    "dash.scope.global": "Toàn cầu",
+    "dash.scope.note": "Dữ liệu toàn cầu: {n} doanh nghiệp",
+    "common.all_countries": "Tất cả quốc gia",
     "company.id_chip": "ID",
     "company.kpi.top_note": "Lớn nhất: {label} {share}",
     "app.title": "Trí tuệ thương mại toàn cầu",
@@ -391,6 +403,12 @@ window.I18N = {
     "foot.coverage": "Độ phủ dữ liệu"
   },
   zh: {
+    "net.suppliers": "供应商（进口侧）",
+    "dash.scope.loading": "…",
+    "dash.scope.vn": "越南",
+    "dash.scope.global": "全球",
+    "dash.scope.note": "全球数据：{n} 家企业",
+    "common.all_countries": "全部国家",
     "company.id_chip": "编号",
     "company.kpi.top_note": "最大：{label} {share}",
     "app.title": "全球贸易情报",
