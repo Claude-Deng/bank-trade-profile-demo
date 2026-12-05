@@ -4,7 +4,7 @@ import sqlite3
 from datetime import date
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import analytics
 
@@ -69,6 +69,11 @@ def v1_scope(con, entity_id):
 
 @app.get("/")
 def index():
+    return RedirectResponse(url="/v2/", status_code=307)
+
+
+@app.get("/legacy")
+def legacy_index():
     return FileResponse(os.path.join(WEB, "index.html"))
 
 
