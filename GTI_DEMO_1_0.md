@@ -78,3 +78,7 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
 Open `http://127.0.0.1:8000/v2/`. `GTI_DB` overrides the database path.
+
+## 8. Screenshots
+
+`docs/shots/demo10/` — dashboard, company, network, report, coverage, register (English, 1600×1000).
