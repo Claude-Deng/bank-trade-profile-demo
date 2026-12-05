@@ -655,3 +655,9 @@ th{position:sticky;top:0;z-index:2}
 .mk-go{color:#9DB3C6;font-size:14px}
 
 .band-note.on-market{color:#FFD9B8;font-weight:600}
+/* 3.3.1 — draggable nodes */
+.node{cursor:grab}
+.node.dragging-node{cursor:grabbing}
+.node.dragging-node .lab{fill:#0d1b2a}
+.node:hover .lab{fill:#0d1b2a}
+.lab-sub{font-size:9px;fill:#7d92a6;font-weight:600}

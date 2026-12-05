@@ -8,6 +8,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from . import peers as peerlib
+
 MAX_MARKETS = 6
 MAX_CHAPTERS = 5
 MAX_BUYERS = 6
@@ -79,10 +81,10 @@ def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
     for r in mrows:
         chapters = _rows(
             conn,
-            """SELECT x.chapter, h.label AS label, h.label_en, h.label_vi, x.export_usd
+            """SELECT x.chapter, h.label AS label, h.label_en, h.label_vi, x.usd AS export_usd
                FROM v_entity_market_chapter x LEFT JOIN hs_chapters h ON h.chapter = x.chapter
-               WHERE x.entity_id = ? AND x.market = ? AND x.export_usd > 0
-               ORDER BY x.export_usd DESC LIMIT 3""",
+               WHERE x.entity_id = ? AND x.market = ? AND x.usd > 0
+               ORDER BY x.usd DESC LIMIT 3""",
             (eid, r["market"]),
         )
         buyers = _rows(
@@ -162,9 +164,9 @@ def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
     crows = _rows(
         conn,
         """SELECT x.chapter, h.label AS label, h.label_en, h.label_vi,
-                  SUM(x.export_usd) AS export_usd, COUNT(DISTINCT x.market) AS markets
+                  SUM(x.usd) AS export_usd, COUNT(DISTINCT x.market) AS markets
            FROM v_entity_market_chapter x LEFT JOIN hs_chapters h ON h.chapter = x.chapter
-           WHERE x.entity_id = ? AND x.export_usd > 0
+           WHERE x.entity_id = ? AND x.usd > 0
            GROUP BY x.chapter ORDER BY export_usd DESC LIMIT ?""",
         (eid, MAX_CHAPTERS),
     )
@@ -172,9 +174,9 @@ def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
     for r in crows:
         top = _rows(
             conn,
-            """SELECT market, export_usd FROM v_entity_market_chapter
-               WHERE entity_id = ? AND chapter = ? AND export_usd > 0
-               ORDER BY export_usd DESC LIMIT 3""",
+            """SELECT market, usd AS export_usd FROM v_entity_market_chapter
+               WHERE entity_id = ? AND chapter = ? AND usd > 0
+               ORDER BY usd DESC LIMIT 3""",
             (eid, r["chapter"]),
         )
         chapters.append({
@@ -228,20 +230,50 @@ def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
     srows = _rows(
         conn,
         """SELECT s.supplier_uid, s.supplier_country, s.chapter,
-                  SUM(s.amount_usd) AS amount_usd, MIN(s.first_month) AS first_month, MAX(s.last_month) AS last_month,
+                  SUM(s.amount_usd) AS chapter_usd,
+                  MIN(s.first_month) AS first_month, MAX(s.last_month) AS last_month,
                   e.entity_name AS name, e.country_code AS country_code
            FROM v_entity_supplier s LEFT JOIN entities e ON e.uid = s.supplier_uid
            WHERE s.entity_id = ?
-           GROUP BY s.supplier_uid ORDER BY amount_usd DESC LIMIT ?""",
-        (eid, MAX_SUPPLIERS),
+           GROUP BY s.supplier_uid, s.chapter""",
+        (eid,),
     )
+    # a supplier can ship several chapters; report the chapter that carries the
+    # most value instead of letting SQLite pick an arbitrary row
+    by_supplier: dict[str, dict] = {}
+    for r in srows:
+        cur = by_supplier.setdefault(
+            r["supplier_uid"],
+            {
+                "uid": r["supplier_uid"],
+                "name": r["name"] or r["supplier_uid"],
+                "country": r["country_code"] or r["supplier_country"],
+                "chapter": r["chapter"],
+                "chapter_usd": 0.0,
+                "amount_usd": 0.0,
+                "first_month": r["first_month"],
+                "last_month": r["last_month"],
+                "chapters": [],
+            },
+        )
+        cur["amount_usd"] += float(r["chapter_usd"] or 0)
+        cur["chapters"].append({"chapter": r["chapter"], "amount_usd": round(float(r["chapter_usd"] or 0), 2)})
+        if float(r["chapter_usd"] or 0) > cur["chapter_usd"]:
+            cur["chapter_usd"] = float(r["chapter_usd"] or 0)
+            cur["chapter"] = r["chapter"]
+        if r["first_month"] and (cur["first_month"] is None or r["first_month"] < cur["first_month"]):
+            cur["first_month"] = r["first_month"]
+        if r["last_month"] and (cur["last_month"] is None or r["last_month"] > cur["last_month"]):
+            cur["last_month"] = r["last_month"]
+    srows = sorted(by_supplier.values(), key=lambda x: x["amount_usd"], reverse=True)[:MAX_SUPPLIERS]
     suppliers = [{
-        "uid": s["supplier_uid"],
-        "name": s["name"] or s["supplier_uid"],
-        "country": s["country_code"] or s["supplier_country"],
+        "uid": s["uid"],
+        "name": s["name"],
+        "country": s["country"],
         "chapter": s["chapter"],
-        "amount_usd": round(float(s["amount_usd"] or 0), 2),
-        "share_pct": _share(float(s["amount_usd"] or 0), imp_total),
+        "chapters": sorted(s["chapters"], key=lambda c: c["amount_usd"], reverse=True)[:3],
+        "amount_usd": round(s["amount_usd"], 2),
+        "share_pct": _share(s["amount_usd"], imp_total),
         "first_month": s["first_month"],
         "last_month": s["last_month"],
     } for s in srows]
@@ -271,18 +303,22 @@ def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
            ORDER BY export_usd DESC LIMIT 40""",
         (ent["country_code"], ent["industry"], eid),
     )
-    own_markets = {m["code"] for m in markets}
-    peer_market_rows = _rows(
-        conn,
-        """SELECT t.partner_country AS market, COUNT(DISTINCT t.entity_id) AS entities, SUM(t.amount_usd) AS usd
-           FROM trade_records t JOIN entities e ON e.entity_id = t.entity_id
-           WHERE e.country_code = ? AND e.industry = ? AND e.entity_id <> ?
-             AND lower(t.direction) IN ('e','export') AND t.amount_usd > 0
-           GROUP BY t.partner_country ORDER BY usd DESC LIMIT 8""",
-        (ent["country_code"], ent["industry"], eid),
-    )
+    # every market the company exports to, not just the six shown on the card,
+    # otherwise a small market is reported as an untapped peer gap
+    own_markets = {
+        r["market"]
+        for r in _rows(
+            conn,
+            """SELECT DISTINCT partner_country AS market FROM trade_records
+               WHERE entity_id = ? AND amount_usd > 0 AND transit_flag = 0
+                 AND lower(direction) IN ('e','export')""",
+            (eid,),
+        )
+    }
+    peer_market_rows = peerlib.market_stats(conn, ent["country_code"], ent["industry"], eid, limit=8)
     peers = {
-        "count": len(peer_rows),
+        "count": peerlib.peer_count(conn, ent["country_code"], ent["industry"], eid),
+        "window_months": peerlib.DEFAULT_WINDOW,
         "markets": [
             {
                 "code": r["market"],

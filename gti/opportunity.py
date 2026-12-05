@@ -24,6 +24,8 @@ import sqlite3
 import collections
 from datetime import date
 
+from . import peers as peerlib
+
 # thresholds kept in one place so the demo text and the rules cannot drift
 TOP_PEER_MARKETS = 6
 MIN_PEER_VALUE = 1_500_000.0
@@ -122,21 +124,14 @@ PEER_INDUSTRY = {
 
 
 def _peer_markets(conn, industry: str, exclude_eid: str, months: int = 18):
-    return _rows(conn, """
-        SELECT t.partner_country AS code,
-               SUM(t.amount_usd) AS value,
-               COUNT(DISTINCT t.entity_id) AS peers
-        FROM trade_records t
-        JOIN entities e ON e.entity_id = t.entity_id
-        WHERE e.country_code = 'VN'
-          AND e.entity_id <> ? AND e.entity_id NOT LIKE 'CORE%'
-          AND t.direction = 'export' AND t.transit_flag = 0 AND t.amount_usd > 0
-          AND e.industry IN (?, ?)
-          AND t.month >= ?
-        GROUP BY t.partner_country
-        ORDER BY value DESC
-    """, (exclude_eid, industry, PEER_INDUSTRY.get(industry, industry),
-          _shift(_latest_month(conn), -(months - 1))))
+    """Peer export value by market — one definition, shared with relations."""
+    country = _one(conn, "SELECT country_code FROM entities WHERE entity_id = ?", (exclude_eid,))
+    cc = country["country_code"] if country else "VN"
+    rows = peerlib.market_stats(conn, cc, industry, exclude_eid, months=months)
+    return [
+        {"code": r["market"], "value": float(r["usd"] or 0), "peers": int(r["entities"] or 0)}
+        for r in rows
+    ]
 
 
 def _buyers(conn, eid: str):
@@ -301,8 +296,13 @@ def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
     # ---------------------------------------------------------------- whitespace
     if markets:
         peers = _peer_markets(conn, ent["industry"], eid)
+        # a country the company already imports from is not an untapped market
+        import_sources = {r["code"] for r in _rows(conn, """
+            SELECT DISTINCT partner_country AS code FROM trade_records
+            WHERE entity_id = ? AND lower(direction) IN ('i','import')""", (eid,))}
         candidates = [p for p in peers
                       if p["code"] not in market_codes
+                      and p["code"] not in import_sources
                       and float(p["value"]) >= MIN_PEER_VALUE
                       and int(p["peers"]) >= MIN_PEER_COUNT][:TOP_PEER_MARKETS]
         if candidates:

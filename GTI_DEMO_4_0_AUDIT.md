@@ -124,3 +124,26 @@ SELECT COUNT(*) FROM entities WHERE country_code='VN' AND industry='Điện tử
 -- 港口主数据缺口
 SELECT COUNT(*) FROM bl_records b WHERE NOT EXISTS (SELECT 1 FROM ports p WHERE p.code=b.port_discharge);  -- 714
 ```
+
+---
+
+## 9. 修复记录（2026-12-05，本次提交）
+
+| 编号 | 问题 | 状态 | 做法 |
+|---|---|---|---|
+| P0-1 | relations 视图未排除转口，与页面口径差 36.5% | 已修 | 迁移 `0008_relations_consistency` 重建 6 个视图，全部加 `amount_usd > 0 AND transit_flag = 0` |
+| P0-2 | `peer_gaps` 用截断后的市场列表判"未进入" | 已修 | `relations.own_markets()` 改为独立查询全部出口市场，不再依赖展示列表 |
+| P0-3 | `peers.count` 被 LIMIT 40 截断 | 已修 | 新增 `gti/peers.py::peer_count()` 用 `COUNT(DISTINCT)` |
+| P1-1 | 同行口径三处不一致（时间窗 36 vs 18、是否排除转口） | 已修 | 统一由 `gti/peers.py` 提供，窗口固定 18 个月，relations 与 opportunity 都调用它 |
+| P1-2 | 买家规则对无提单市场也会输出"买家流失" | 未修 | 需先补提单覆盖或让规则显式要求"该市场有 ≥1 张提单" |
+| P1-3 | `market_whitespace` 把进口来源国当空白市场 | 已修 | 增加 `import_sources` 排除（CORE07 的 CN → AU） |
+| P1-4 | HS 6/8 位缺失、章节 16/20/30 无标签 | 部分修 | 已补 3 个章节标签（迁移 0007）；6/8 位明细仍缺 |
+| P2 | fx 空、港口缺失、无英文名等 5 项 | 记录 | 见第 4 节，未动数据 |
+
+验证（修复后）：
+
+- `GET /v1/entities/vn-core-07/relations` → peers.count = 56（此前被截断为 40）
+- CORE01 whitespace → CN 36 家 / IN 19 家；CORE07 whitespace 由 CN 改为 AU
+- 测试：core 31 / demo10 24 / demo11 18 / demo13 / demo14 23 / identity 15 / phase1_api 33 / phase1_1 17(2 未测) / relations 12（pytest）全通过
+
+同时完成关系网络 3.3.1：点状图改力导向布局（径向弹簧 + 斥力 + 硬分离），支持拖动节点、按金额占比显示国家份额、释放时仅在越界时才重新适配。

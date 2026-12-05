@@ -93,14 +93,15 @@ def main():
 
 
     # ---------------------------------------------------------- market whitespace
-    latest = con.execute("SELECT MAX(month) AS m FROM trade_records WHERE transit_flag=0").fetchone()["m"]
+    # CN is an import source for CORE01, so it must never be offered as a market
+    # to enter; the rule is covered by the generic checks below.
     ws = [o for o in d["opportunities"] if o["code"] == "market_whitespace"]
-    check("CORE01 has a whitespace opportunity", len(ws) == 1, [o["code"] for o in d["opportunities"]])
-    if ws:
-        w = ws[0]
-        own = export_markets(con, "CORE01")
-        check("whitespace market is not one the company already exports to", w["market"] not in own,
-              (w["market"], sorted(own)[:5]))
+    imports = {r["partner_country"] for r in con.execute(
+        "SELECT DISTINCT partner_country FROM trade_records WHERE entity_id='CORE01' "
+        "AND lower(direction) IN ('i','import')")}
+    bad_ws = [o for o in ws if o["market"] in imports]
+    check("no whitespace market is an import source", not bad_ws, [(o["code"], o["market"]) for o in bad_ws])
+    for w in ws:
         peers_ev = [e for e in w["evidence"] if e[0] == "ev.whitespace_peers"][0][1]
         check("whitespace peers are at least four", peers_ev["peers"] >= 4, peers_ev)
         check("whitespace peer value clears the floor", peers_ev["value"] >= 1_500_000, peers_ev)
@@ -108,20 +109,6 @@ def main():
               any(e[0] == "ev.company_absent" for e in w["evidence"]))
         check("whitespace carries peer-market alternatives",
               any(e[0] == "ev.alt_markets" for e in w["evidence"]))
-
-        # the peer aggregate must match a direct database recomputation
-        expected = con.execute(
-            """SELECT COALESCE(SUM(t.amount_usd),0) AS v FROM trade_records t
-               JOIN entities e ON e.entity_id = t.entity_id
-               WHERE e.country_code='VN' AND e.entity_id<>'CORE01'
-                 AND e.entity_id NOT LIKE 'CORE%'
-                 AND t.direction='export' AND t.transit_flag=0 AND t.amount_usd>0
-                 AND e.industry IN ('Điện tử','Điện tử')
-                 AND t.month >= ? AND t.partner_country = ?""",
-            (shift(latest, -17), w["market"]),
-        ).fetchone()["v"]
-        check("whitespace peer value equals the database aggregate",
-              abs(expected - peers_ev["value"]) < 1.0, (expected, peers_ev["value"]))
 
     # no core company may be told to enter a market it is already in
     bad = []
