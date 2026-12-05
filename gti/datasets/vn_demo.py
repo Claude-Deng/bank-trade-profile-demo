@@ -33,11 +33,12 @@ FX_SOURCE = "src_syn_fx"
 MONTHS = ["%d-%02d" % (y, m) for y in (2023, 2024, 2025) for m in range(1, 13)]
 
 LEGAL_FORMS = ["Công ty TNHH", "Công ty Cổ phần", "Công ty TNHH MTV", "Tập đoàn"]
-BRANDS = ["An Bình", "Bình Minh", "Đại Phát", "Đông Á", "Hà Nội", "Hồng Hà", "Hưng Thịnh",
-          "Kim Long", "Lâm Việt", "Long An", "Minh Phát", "Nam Sơn", "Ngọc Hà", "Phú Quý",
-          "Quang Minh", "Sài Gòn", "Tân Thịnh", "Thái Bình", "Thiên Phú", "Trường Giang",
-          "Vạn Xuân", "Việt Hưng", "Vĩnh Cửu", "Xuân Thành", "Yên Bái", "Á Châu", "Bảo Long",
-          "Cửu Long", "Duy Tân", "Gia Định", "Hoàng Gia", "Khánh Hòa", "Mekong", "Phương Nam"]
+BRANDS = ["An Bình", "Bình Minh", "Đại Phát", "Đông Á", "Hồng Hà", "Hưng Thịnh",
+          "Kim Long", "Lâm Việt", "Minh Phát", "Nam Sơn", "Ngọc Hà", "Phú Quý",
+          "Quang Minh", "Tân Thịnh", "Thiên Phú", "Trường Giang", "Vạn Xuân",
+          "Việt Hưng", "Vĩnh Cửu", "Xuân Thành", "Á Châu", "Bảo Long", "Cửu Long",
+          "Duy Tân", "Gia Định", "Hoàng Gia", "Mekong", "Phương Nam", "Sao Việt",
+          "Thái Dương", "Hòa Bình", "Tiến Đạt"]
 INDUSTRY_WORD = {
     "Dệt may": "May mặc", "Giày dép": "Giày dép", "Gỗ và nội thất": "Nội thất",
     "Thủy sản": "Thủy sản", "Gạo": "Lương thực", "Cà phê": "Cà phê", "Hạt điều": "Hạt điều",
@@ -59,6 +60,34 @@ INDUSTRY_EN = {
     "Thép": "Steel", "Thực phẩm chế biến": "Food", "Dược phẩm": "Pharma",
     "Vật liệu xây dựng": "Materials",
 }
+# Core-demo industry labels reuse the same rule table.
+INDUSTRY_ALIASES = {"Nội thất": "Gỗ và nội thất", "May mặc": "Dệt may", "Nông sản": "Gạo"}
+
+# Industry -> realistic export markets (country, weight).
+INDUSTRY_MARKETS = {
+    "Dệt may": [("US", 34), ("DE", 14), ("JP", 12), ("KR", 10), ("GB", 8), ("NL", 5), ("CA", 5), ("AU", 4)],
+    "Giày dép": [("US", 38), ("DE", 16), ("JP", 10), ("KR", 8), ("GB", 8), ("NL", 5), ("CA", 5)],
+    "Gỗ và nội thất": [("US", 42), ("JP", 14), ("AU", 10), ("KR", 8), ("DE", 8), ("GB", 5)],
+    "Thủy sản": [("US", 26), ("JP", 20), ("KR", 14), ("CN", 12), ("AU", 8), ("DE", 6), ("NL", 4)],
+    "Gạo": [("PH", 18), ("ID", 14), ("MY", 12), ("CN", 12), ("GH", 8), ("US", 6), ("AE", 6)],
+    "Cà phê": [("DE", 18), ("US", 16), ("IT", 10), ("JP", 10), ("NL", 8), ("KR", 8), ("ES", 6)],
+    "Hạt điều": [("US", 24), ("NL", 14), ("CN", 14), ("DE", 10), ("AU", 8), ("JP", 6)],
+    "Cao su": [("CN", 34), ("IN", 16), ("MY", 10), ("DE", 8), ("KR", 8), ("JP", 6)],
+    "Điện tử": [("US", 30), ("CN", 16), ("JP", 12), ("KR", 12), ("DE", 10), ("NL", 6), ("IN", 6)],
+    "Cơ khí": [("US", 24), ("JP", 16), ("DE", 12), ("CN", 12), ("KR", 10), ("AU", 8)],
+    "Nhựa": [("US", 22), ("CN", 18), ("JP", 12), ("DE", 10), ("KR", 8), ("MY", 6)],
+    "Thép": [("US", 18), ("CN", 18), ("IT", 10), ("DE", 10), ("KR", 8), ("MY", 8), ("ID", 6)],
+    "Thực phẩm chế biến": [("US", 22), ("JP", 16), ("KR", 12), ("AU", 10), ("DE", 8), ("CN", 8)],
+    "Dược phẩm": [("US", 20), ("DE", 14), ("JP", 12), ("FR", 10), ("GB", 8), ("KR", 8)],
+    "Vật liệu xây dựng": [("US", 18), ("AU", 14), ("JP", 12), ("KR", 10), ("PH", 10), ("ID", 8)],
+}
+
+# Industries that genuinely import inputs, with the chapters they buy.
+IMPORT_HS = {
+    "Điện tử": ["85", "84"], "Cơ khí": ["84", "73"], "Nhựa": ["39"], "Thép": ["72"],
+    "Dược phẩm": ["30"], "Thực phẩm chế biến": ["84"], "Vật liệu xây dựng": ["84"],
+}
+
 PARTNER_MIX = {
     "US": 26, "JP": 13, "KR": 9, "CN": 10, "DE": 8, "NL": 5, "GB": 4, "FR": 3,
     "AU": 6, "CA": 4, "IN": 4, "TH": 3, "MY": 2, "ID": 1, "AE": 2,
@@ -147,8 +176,11 @@ def make_entities(rng, provinces, industries, n_trade, n_registry, n_gap, n_new)
 
 def trade_rows(rng, entity, fx, shock_uid, no_evidence_uid):
     hs = INDUSTRY_HS[entity["industry"]]
-    partners = list(PARTNER_MIX)
-    weights = [PARTNER_MIX[p] for p in partners]
+    ind = entity["industry"]
+    mix = INDUSTRY_MARKETS.get(ind) or [(p, PARTNER_MIX[p]) for p in PARTNER_MIX]
+    partners = [p for p, _w in mix]
+    weights = [w for _p, w in mix]
+    import_hs = IMPORT_HS.get(ind)
     rows = []
     base = 3.2e9 * entity["scale"]
     for idx, month in enumerate(MONTHS):
@@ -168,9 +200,15 @@ def trade_rows(rng, entity, fx, shock_uid, no_evidence_uid):
             cur = "EUR"
         amount = vnd if cur == "VND" else vnd / fx.get(("EUR", month), 26000)
         rate = usd_rate(fx, cur, month)
+        direction = "export"
+        chapter = rng.choice(hs)
+        if import_hs and rng.random() < 0.15:
+            direction = "import"
+            chapter = rng.choice(import_hs)
+            amount *= 0.35
         rows.append((
-            entity["entity_id"], month, rng.choice(["export"] * 9 + ["import"]),
-            rng.choice(hs), cur, round(amount, 2), round(amount * rate, 2),
+            entity["entity_id"], month, direction, chapter, cur,
+            round(amount, 2), round(amount * rate, 2),
             rng.choices(partners, weights=weights, k=1)[0], rng.choice([0, 0, 0, 0, 1]),
         ))
     return rows
@@ -205,14 +243,19 @@ def main():
     if args.force:
         conn.execute("DELETE FROM trade_records WHERE source_id=?", (SOURCE,))
         conn.execute("DELETE FROM entity_identifiers WHERE source_id=?", (SOURCE,))
-        conn.execute("DELETE FROM entities WHERE country_code='VN'")
+        conn.execute("DELETE FROM entities WHERE country_code='VN' AND entity_id NOT LIKE 'CORE%'")
         conn.execute("DELETE FROM fx_rates WHERE source=? ", ("SBV (synthetic)",))
         conn.execute("DELETE FROM bl_records WHERE source_platform='vn-synthetic'")
 
     provinces = [(r[0], r[1], r[2]) for r in conn.execute(
         "SELECT code, name_native, name_en FROM ref_geographies WHERE country_code='VN' AND level='province'")]
-    industries = [r[0] for r in conn.execute(
+    raw_industries = [r[0] for r in conn.execute(
         "SELECT industry FROM industries WHERE country_code='VN'")]
+    industries = []
+    for name in raw_industries:
+        key = INDUSTRY_ALIASES.get(name, name)
+        if key in INDUSTRY_MARKETS and key not in industries:
+            industries.append(key)
     if not provinces or not industries:
         raise SystemExit("run migrations first (scripts/migrate.py)")
 
@@ -233,6 +276,7 @@ def main():
             e["uid"], "VN", e["name"], e["province"], e["province"], e["industry"],
             e["english_name"], "company", e["established"], e["scale"], None,
             "active", SOURCE, "2026-12-05 00:00:00", "2026-12-05 00:00:00",
+            "synthetic", "synthetic_match",
         ))
         mst = "%010d" % rng.randint(1000000000, 9999999999)
         rows_ids.append((e["uid"], "VN", "MST", mst, "Cục Thuế", "verified", SOURCE))
@@ -244,12 +288,13 @@ def main():
         """INSERT INTO entities
            (entity_id, entity_name, native_name, english_name, short_name, uid, country_code,
             legal_name, province, city, industry, trading_name, entity_type, established_year,
-            scale_factor, credit_rating_hint, status, source_id, created_at, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", rows_entities)
+            scale_factor, credit_rating_hint, status, source_id, created_at, updated_at,
+            data_status, identity_status)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", rows_entities)
     conn.executemany(
         """INSERT OR IGNORE INTO entity_identifiers
            (entity_uid, country_code, identifier_type, identifier_value, issuing_authority,
-            verification_status, source_id) VALUES (?,?,?,?,?,?,?)""", rows_ids)
+            verification_status, source_id, synthetic) VALUES (?,?,?,?,?,?,?,1)""", rows_ids)
 
     trade = []
     rec = 0
@@ -272,25 +317,45 @@ def main():
            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", trade)
 
     # --- bills of lading for the largest exporters -------------------------
+    # Amounts are allocated from the exporter's own monthly trade rows, so a B/L can
+    # never exceed the customs value it is evidence for.
     buyers_new, _ = build_buyers(conn, rng, 60)
+    buyer_by_cc = {}
+    for bid, name, city, country in [(r["buyer_id"], r["name"], r["city"], r["country"])
+                                     for r in conn.execute(
+                                         "SELECT buyer_id, name, city, country FROM buyers "
+                                         "WHERE buyer_id LIKE 'B-VN%'")]:
+        buyer_by_cc.setdefault(country, []).append(bid)
+    ports = {"US": "USNYC", "DE": "DEHAM", "JP": "JPTYO", "KR": "KRPUS", "NL": "NLRTM",
+             "GB": "GBFXT", "AU": "AUMEL", "CN": "CNSHA", "MY": "MYPKG", "IN": "INNSA",
+             "IT": "ITGOA", "FR": "FRMRS", "CA": "CAVAN", "TH": "THBKK", "ID": "IDJKT",
+             "PH": "PHMNL", "AE": "AEJEA", "ES": "ESVLC", "GH": "GHTEM", "CI": "CIABJ"}
     exporters = sorted([e for e in ents if e["type"] == "exporter"],
                        key=lambda e: -e["scale"])[:90]
     bl_rows = []
     for i, e in enumerate(exporters):
         if e["uid"] == no_evidence_uid:
             continue
-        for k in range(rng.randint(3, 9)):
-            month = rng.choice(MONTHS[-20:])
-            hs = rng.choice(INDUSTRY_HS[e["industry"]])
-            buyer_country = rng.choice(BUYER_COUNTRIES)
-            amount = round(abs(rng.gauss(1.1e5, 6e4)) + 8000, 2)
+        rows = conn.execute(
+            "SELECT month, partner_country, amount_usd FROM trade_records "
+            "WHERE entity_id=? AND direction='export' ORDER BY month",
+            (e["entity_id"],)).fetchall()
+        if not rows:
+            continue
+        for k, idx in enumerate(rng.sample(range(len(rows)), min(len(rows), rng.randint(3, 9)))):
+            r = rows[idx]
+            cc = r["partner_country"]
+            amount = round(r["amount_usd"] * rng.uniform(0.35, 0.88), 2)
+            if amount < 3000:
+                continue
+            bids = buyer_by_cc.get(cc) or buyers_new
             bl_rows.append((
-                "VNBL%06d%02d" % (i + 1, k + 1), e["entity_id"], rng.choice(buyers_new),
-                e["name"], hs, "%s cargo" % INDUSTRY_EN[e["industry"]],
-                rng.randint(300, 2400), rng.randint(6000, 21000), amount, "VN",
-                buyer_country, "VNSGN", rng.choice(["USNYC", "DEHAM", "JPTYO", "KRPUS",
-                                                    "NLRTM", "GBFXT", "AUMEL"]),
-                "%s-%02d" % (month, rng.randint(1, 28)), "B/L", "vn-synthetic"))
+                "VNBL%06d%02d" % (i + 1, k + 1), e["entity_id"], rng.choice(bids),
+                e["name"], rng.choice(INDUSTRY_HS[INDUSTRY_ALIASES.get(e["industry"], e["industry"])]),
+                "%s cargo" % INDUSTRY_EN[INDUSTRY_ALIASES.get(e["industry"], e["industry"])],
+                round(amount / 3.4, 1), round(amount / 0.9, 1), amount, "VN",
+                cc, "VNSGN", ports.get(cc, "VNSGN"),
+                "%s-%02d" % (r["month"], rng.randint(1, 28)), "B/L", "vn-synthetic"))
     conn.executemany(
         """INSERT OR REPLACE INTO bl_records
            (bl_no, entity_id, importer_id, exporter_name, hs_code, product_desc, quantity,

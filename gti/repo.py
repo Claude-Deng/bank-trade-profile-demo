@@ -163,10 +163,13 @@ def _score_entity(conn, entity, query, patterns):
         hit = conn.execute(
             "SELECT verification_status, source_id, synthetic FROM entity_identifiers "
             "WHERE entity_uid=? AND identifier_type=? AND identifier_value=? "
-            "AND country_code=? AND verification_status='verified'",
+            "AND country_code=?",
             (entity["uid"], kind, query.strip().upper(), entity["country_code"])).fetchone()
         if hit:
             source = _source_trust(conn, hit["source_id"])
+            # an unconfirmed identifier is not an identity proof, whatever the source
+            if hit["verification_status"] != "verified":
+                return score, geo.match_type(score), evidence, explain_unverified(kind, query, entity, source)
             trusted = _trusted(source) and not hit["synthetic"]
             evidence["identifier"] = {"type": kind, "value": query.strip().upper(),
                                       "country_code": entity["country_code"],
@@ -185,8 +188,12 @@ def _score_entity(conn, entity, query, patterns):
                 "is_synthetic": bool(source["is_synthetic"]),
                 "query_type": "tax_id",
             }
-            # a verified identifier outranks every name-based signal;
-            # a synthetic one still outranks names but is not an identity proof
+            # a verified identifier outranks every name-based signal; a synthetic
+            # one still outranks names but is not an identity proof. An identifier
+            # from a source that is merely unverified proves nothing at all, so it
+            # falls back to name evidence instead of getting an exact tier.
+            if not trusted and not source["is_synthetic"]:
+                return score, geo.match_type(score), evidence, explain
             return 1.0, geo.match_type(1.0, identifier_hit=True, source_trusted=trusted), evidence, explain
     mtype = geo.match_type(score)
     explain = {
@@ -197,6 +204,16 @@ def _score_entity(conn, entity, query, patterns):
         "query_type": evidence["query_type"],
     }
     return score, mtype, evidence, explain
+
+
+def explain_unverified(kind, query, entity, source):
+    return {
+        "reason": "identifier matched, but the identifier row is not verified",
+        "identifier_verified": False,
+        "source_verified": source["trust_level"] in TRUSTED_LEVELS,
+        "is_synthetic": bool(source["is_synthetic"]),
+        "query_type": "tax_id",
+    }
 
 
 def search(conn, query, country=None, limit=10, offset=0, query_type=None, match_type=None):
@@ -236,8 +253,7 @@ def search(conn, query, country=None, limit=10, offset=0, query_type=None, match
         extra = _rows(conn, """SELECT e.* FROM entities e
                                JOIN entity_identifiers i ON i.entity_uid = e.uid
                                WHERE i.identifier_type = ? AND i.identifier_value = ?
-                                 AND i.country_code = e.country_code
-                                 AND i.verification_status = 'verified'""",
+                                 AND i.country_code = e.country_code""",
                       (kind, query.strip().upper()))
         for row in extra:
             if country and row["country_code"] != country:
@@ -411,13 +427,26 @@ def entity(conn, uid):
     profile["data_status"] = _data_status(row)
     profile["identity_status"] = row["identity_status"] or "none"
 
-    products = _rows(conn, """SELECT v.hs_chapter AS hs_chapter,
+    # product mix for the dominant side only, shares recomputed inside that universe
+    cov = profile.get("coverage") or {}
+    dom = ("export" if (cov.get("export_usd") or 0) >= (cov.get("import_usd") or 0) else "import")
+    dom_sql = ("lower(direction) IN ('e','export')" if dom == "export"
+               else "lower(direction) IN ('i','import')")
+    products = _rows(conn, """SELECT t.hs_chapter AS hs_chapter,
                                      COALESCE(h.label_vi, h.label, h.label_en) AS label,
                                      COALESCE(h.label_en, h.label) AS label_en,
-                                     v.usd, v.share_pct
-                              FROM v_hs_structure v
-                              LEFT JOIN hs_chapters h ON h.chapter = v.hs_chapter
-                              WHERE v.entity_id = ? ORDER BY v.usd DESC LIMIT 6""",
+                                     SUM(t.amount_usd) AS usd,
+                                     ROUND(100.0 * SUM(t.amount_usd) /
+                                           (SELECT SUM(x.amount_usd) FROM trade_records x
+                                              WHERE x.entity_id = t.entity_id
+                                                AND x.transit_flag = 0 AND x.amount_usd > 0
+                                                AND %s), 1) AS share_pct
+                              FROM trade_records t
+                              LEFT JOIN hs_chapters h ON h.chapter = t.hs_chapter
+                              WHERE t.entity_id = ? AND t.transit_flag = 0
+                                AND t.amount_usd > 0 AND t.hs_chapter <> ''
+                                AND %s
+                              GROUP BY t.hs_chapter ORDER BY usd DESC LIMIT 6""" % (dom_sql, dom_sql),
                      (row["entity_id"],))
     partners = _rows(conn, """SELECT v.country AS country_code,
                                      COALESCE(c.label_vi, c.label, v.country) AS label,
@@ -519,15 +548,29 @@ def dashboard(conn, country="VN"):
                            "label": lab["label"], "label_en": lab["label_en"], "label_vi": lab["label_vi"]})
 
     chapters = []
+    # the mix is shown for the side that dominates the period, so a chapter never
+    # mixes exports and imports in one bar
+    exp_usd = one("SELECT ROUND(SUM(amount_usd), 2) FROM trade_records "
+                  "WHERE transit_flag = 0 AND amount_usd > 0 "
+                  "AND lower(direction) IN ('e','export')" + scope)
+    imp_usd = one("SELECT ROUND(SUM(amount_usd), 2) FROM trade_records "
+                  "WHERE transit_flag = 0 AND amount_usd > 0 "
+                  "AND lower(direction) IN ('i','import')" + scope)
+    dom_export = (exp_usd or 0) >= (imp_usd or 0)
+    dir_filter = (" AND lower(direction) IN ('e','export')" if dom_export
+                  else " AND lower(direction) IN ('i','import')")
+    chapters_total = conn.execute(
+        "SELECT SUM(amount_usd) FROM trade_records WHERE transit_flag = 0 "
+        "AND amount_usd > 0 AND hs_chapter <> ''" + scope + dir_filter, args).fetchone()[0]
     for row in conn.execute("""
             SELECT hs_chapter AS code, SUM(amount_usd) AS usd, COUNT(*) AS records
             FROM trade_records
-            WHERE transit_flag = 0 AND amount_usd > 0 AND hs_chapter <> ''""" + scope + """
+            WHERE transit_flag = 0 AND amount_usd > 0 AND hs_chapter <> ''""" + scope + dir_filter + """
             GROUP BY hs_chapter ORDER BY usd DESC LIMIT 8""", args):
         lab = _label(conn, "hs_chapters", "chapter", row["code"])
         chapters.append({"code": row["code"], "usd": round(row["usd"], 2),
                          "records": row["records"],
-                         "share_pct": round(100.0 * row["usd"] / total_value, 1),
+                         "share_pct": round(100.0 * row["usd"] / (chapters_total or 1), 1),
                          "label": lab["label"], "label_en": lab["label_en"], "label_vi": lab["label_vi"]})
 
     monthly = [{"month": r["month"], "export": round(r["export"] or 0, 2),

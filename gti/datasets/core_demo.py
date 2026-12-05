@@ -23,7 +23,7 @@ STORIES = [
         "name": "Công ty Cổ phần Điện tử Sao Mai", "en": "Sao Mai Electronics JSC",
         "mst": "0101234501", "province": "Bắc Ninh", "industry": "Điện tử",
         "founded": 2011, "hs": "85", "hs_label": "Electrical machinery",
-        "story": "Export growth ~9% per month, new markets added in the last six months.",
+        "story": "Export value compounds about 3.5% a month; Australia is added as a new market from Jul 2025.",
         "base": 480_000, "growth": 0.035, "currency": "USD",
         "markets": [("US", 0.34, "export"), ("DE", 0.22, "export"), ("JP", 0.16, "export"),
                     ("KR", 0.10, "export"), ("MY", 0.10, "export"), ("NL", 0.08, "export")],
@@ -31,7 +31,7 @@ STORIES = [
                    ("Rhein Elektronik GmbH", "Düsseldorf", None, "DE"),
                    ("Kanto Components KK", "Tokyo", None, "JP")],
         "suppliers": [("Shenzhen Micro Parts Co", "Shenzhen", "CN", 0.46),
-                      ("Taiwan Chip Supply Ltd", "Taipei", "CN", 0.24),
+                      ("Taiwan Chip Supply Ltd", "Taipei", "TW", 0.24),
                       ("Kanto Components KK", "Tokyo", "JP", 0.30)],
         "new_markets": [("AU", 0.06, "export")],
     },
@@ -56,7 +56,7 @@ STORIES = [
         "name": "Công ty Cổ phần Cà phê Đắk Lắk Xanh", "en": "Dak Lak Green Coffee JSC",
         "mst": "6003456703", "province": "Đắk Lắk", "industry": "Cà phê",
         "founded": 2014, "hs": "09", "hs_label": "Coffee, tea, spices",
-        "story": "EU share rises from 21% to 45%; Germany and the Netherlands lead the expansion.",
+        "story": "EU share climbs from roughly 29% to 53% after Jul 2024; Germany and the Netherlands lead.",
         "base": 620_000, "growth": 0.02, "currency": "VND",
         "markets": [("DE", 0.24, "export"), ("NL", 0.13, "export"), ("IT", 0.08, "export"),
                     ("US", 0.18, "export"), ("JP", 0.12, "export"), ("KR", 0.10, "export"),
@@ -92,10 +92,10 @@ STORIES = [
         "founded": 2012, "hs": "61", "hs_label": "Knitted apparel",
         "story": "Three buyers carry 82% of revenue; the largest alone is 46%.",
         "base": 1_050_000, "growth": 0.012, "currency": "USD",
-        "markets": [("US", 0.46, "export"), ("DE", 0.20, "export"), ("JP", 0.16, "export"),
+        "markets": [("US", 0.46, "export"), ("SE", 0.20, "export"), ("JP", 0.16, "export"),
                     ("KR", 0.18, "export")],
         "buyers": [("Evergreen Apparel Group", "New York", "NY", "US"),
-                   ("Nordic Fashion AB", "Stockholm", None, "DE"),
+                   ("Nordic Fashion AB", "Stockholm", None, "SE"),
                    ("Osaka Textile Trading KK", "Osaka", None, "JP")],
         "suppliers": [("Jiangsu Fabric Mill", "Suzhou", "CN", 0.48),
                       ("Daegu Yarn Co", "Daegu", "KR", 0.32),
@@ -107,9 +107,9 @@ STORIES = [
         "name": "Công ty TNHH Giày dép Hải Phòng Star", "en": "Hai Phong Star Footwear Co., Ltd",
         "mst": "0206789006", "province": "Hải Phòng", "industry": "Giày dép",
         "founded": 2021, "hs": "64", "hs_label": "Footwear",
-        "story": "First export record in Sep 2024; six months of exports, still small and growing.",
-        "base": 210_000, "growth": 0.22, "currency": "USD",
-        "start_month": "2024-09",
+        "story": "First export record in Jun 2025; seven months of shipments, still small.",
+        "base": 210_000, "growth": 0.05, "currency": "USD",
+        "start_month": "2025-06",
         "markets": [("US", 0.55, "export"), ("DE", 0.25, "export"), ("JP", 0.20, "export")],
         "buyers": [("Walkline Distribution LLC", "Atlanta", "GA", "US"),
                    ("Schuh Import GmbH", "Munich", None, "DE")],
@@ -153,7 +153,10 @@ while (y, m) <= (2025, 12):
 
 COUNTRIES = {"US": "United States", "DE": "Germany", "JP": "Japan", "KR": "South Korea",
              "CN": "China", "MY": "Malaysia", "NL": "Netherlands", "AU": "Australia",
-             "IT": "Italy", "TH": "Thailand", "VN": "Vietnam"}
+             "IT": "Italy", "TH": "Thailand", "VN": "Vietnam",
+             "TW": "Taiwan", "SE": "Sweden"}
+
+COUNTRIES_VI = {"TW": "Đài Loan", "SE": "Thụy Điển"}
 
 
 def _usd(amount_vnd, rate):
@@ -268,11 +271,13 @@ def _story_entity(conn, story, cp, buyers):
         if total <= 0:
             continue
         rate = _fx(conn, month)
-        # export side
+        # export side: weights are normalised so the import share stays what the story says
         exp_total = total * (1 - story.get("import_share", 0))
+        exp_weight = sum(w for _cc, w, d in markets if d == "export") or 1.0
         for cc, w, direction in markets:
             if direction != "export":
                 continue
+            w = w / exp_weight
             if story.get("eu_expansion") and month < "2024-07" and cc in ("DE", "NL", "IT"):
                 w *= 0.55
             if story.get("new_markets") and month >= "2025-07":
@@ -336,38 +341,54 @@ def _story_entity(conn, story, cp, buyers):
 
 
 def _bl_rows(conn, story, buyers, rng):
+    """B/L evidence is allocated from the month's actual export value per market.
+
+    One buyer per market takes the whole market by default, so the buyer mix always
+    matches the country mix that the story describes; a story may override this with
+    an explicit ``buyer_shares`` mapping.
+    """
     if story.get("no_trade") or not story.get("buyers"):
         return 0
-    made = 0
     ports = {"US": ("VNSGN", "USLAX"), "DE": ("VNSGN", "DEHAM"), "JP": ("VNSGN", "JPTYO"),
              "KR": ("VNSGN", "KRPUS"), "NL": ("VNSGN", "NLRTM"), "AU": ("VNSGN", "AUSYD"),
-             "IT": ("VNSGN", "ITGOA")}
+             "IT": ("VNSGN", "ITGOA"), "SE": ("VNSGN", "SESTO"), "GB": ("VNSGN", "GBFXT")}
+    by_cc = {}
+    for name, city, state, cc in story["buyers"]:
+        by_cc.setdefault(cc, []).append(name)
+    overrides = story.get("buyer_shares") or {}
     start = MONTHS.index(story["start_month"]) if story.get("start_month") else 0
-    for idx in range(start, len(MONTHS)):
-        month = MONTHS[idx]
-        if rng.random() > 0.45:
-            continue
-        for name, city, state, cc in story["buyers"]:
-            if cc not in ports:
+    made = 0
+    for month in MONTHS[start:]:
+        rows = conn.execute(
+            "SELECT partner_country, SUM(amount_usd) FROM trade_records "
+            "WHERE entity_id=? AND month=? AND direction='export' GROUP BY partner_country",
+            (story["code"], month)).fetchall()
+        for cc, total in rows:
+            names = by_cc.get(cc)
+            if not names or cc not in ports or not total:
                 continue
-            if story.get("buyer_loss") and name == story["buyer_loss"][0] and month >= story["buyer_loss"][1]:
-                continue
-            if rng.random() > 0.5:
-                continue
-            made += 1
-            b = buyers[name]
-            amount = round(rng.uniform(40_000, 320_000), 2)
-            conn.execute(
-                """INSERT OR REPLACE INTO bl_records
-                   (bl_no, entity_id, importer_id, exporter_name, hs_code, product_desc, quantity,
-                    weight_kg, amount_usd, origin_country, dest_country, port_loading, port_discharge,
-                    declaration_date, data_type, source_platform, source_id, data_status)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                ("BLC%05d" % made if False else "BL%s%s%02d" % (story["code"][-2:], month.replace("-", ""), made),
-                 story["code"], b["id"], story["name"],
-                 story["hs"] + "0", "%s shipment" % story["industry"],
-                 round(amount / 3.4, 1), round(amount / 0.9, 1), amount, "VN", cc,
-                 ports[cc][0], ports[cc][1], month + "-15", "B/L", "Synthetic B/L", "src_syn_vn", "synthetic"))
+            for name in names:
+                if story.get("buyer_loss") and name == story["buyer_loss"][0] \
+                        and month >= story["buyer_loss"][1]:
+                    continue
+                share = overrides.get(name, 1.0 / len(names))
+                amount = round(float(total) * share * rng.uniform(0.96, 1.04), 2)
+                if amount < 5_000:
+                    continue
+                made += 1
+                b = buyers[name]
+                conn.execute(
+                    """INSERT OR REPLACE INTO bl_records
+                       (bl_no, entity_id, importer_id, exporter_name, hs_code, product_desc, quantity,
+                        weight_kg, amount_usd, origin_country, dest_country, port_loading, port_discharge,
+                        declaration_date, data_type, source_platform, source_id, data_status)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    ("BL%s%s%02d" % (story["code"][-2:], month.replace("-", ""), made),
+                     story["code"], b["id"], story["name"], story["hs"] + "0",
+                     "%s shipment" % story["hs_label"], round(amount / 3.4, 1),
+                     round(amount / 0.9, 1), amount, "VN", cc,
+                     ports[cc][0], ports[cc][1], month + "-15", "B/L",
+                     "Synthetic B/L", "src_syn_vn", "synthetic"))
     return made
 
 
@@ -376,6 +397,14 @@ VN_INDUSTRIES = {
     "Thủy sản": "Seafood", "May mặc": "Garments", "Giày dép": "Footwear",
     "Cơ khí": "Machinery", "Nông sản": "Agriculture", "Vật liệu xây dựng": "Building materials",
 }
+
+
+def _countries(conn):
+    """Reference labels for markets that only appear through counterparties."""
+    for code, label in (("TW", "Taiwan"), ("SE", "Sweden")):
+        conn.execute(
+            "INSERT OR IGNORE INTO countries (code, label, label_en, label_vi) VALUES (?,?,?,?)",
+            (code, label, label, COUNTRIES_VI.get(code, label)))
 
 
 def _industries(conn):
@@ -392,15 +421,21 @@ def build(conn=None):
     conn.execute("DELETE FROM counterparties WHERE uid LIKE 'CP%'") if False else None
     rng = random.Random(SEED)
     _industries(conn)
-    _buyer_rows(conn)
-    cp = _counterparties(conn, rng)
+    _countries(conn)
     buyers = _buyer_rows(conn)
+    cp = _counterparties(conn, rng)
     total_trade = total_bl = 0
     for story in STORIES:
         t, _n = _story_entity(conn, story, cp, buyers)
         b = _bl_rows(conn, story, buyers, random.Random(SEED + 100 + int(story["code"][-2:])))
         total_trade += t
         total_bl += b
+    stale = [r[0] for r in conn.execute(
+        "SELECT uid FROM entities WHERE entity_type='counterparty' AND uid LIKE 'cp-%'")]
+    keep = {v["uid"] for v in cp.values() if v.get("uid")}
+    for uid in stale:
+        if uid not in keep:
+            conn.execute("DELETE FROM entities WHERE uid=?", (uid,))
     conn.commit()
     if own:
         conn.close()

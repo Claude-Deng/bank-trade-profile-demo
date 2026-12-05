@@ -55,7 +55,7 @@ def sample_identifier(kind):
     try:
         row = con.execute(
             "SELECT identifier_value, country_code FROM entity_identifiers "
-            "WHERE identifier_type=? AND verification_status='verified' LIMIT 1",
+            "WHERE identifier_type=? ORDER BY (verification_status='verified') DESC LIMIT 1",
             (kind,)).fetchone()
     finally:
         con.close()
@@ -114,8 +114,8 @@ def main():
     check("v2 search same MST, country CN -> no bleed",
           "/v1/entities/search?q=%s&country=CN" % q,
           lambda d: all(i["country_code"] == "CN" for i in d["items"]))
-    tone = urllib.parse.quote("May mặc Hà Nội")
-    plain = urllib.parse.quote("may mac ha noi")
+    tone = urllib.parse.quote("May mặc")
+    plain = urllib.parse.quote("may mac")
     d1 = check("v2 search with tones", "/v1/entities/search?q=" + tone,
                lambda d: bool(d["items"]))
     d2 = check("v2 search without tones", "/v1/entities/search?q=" + plain,

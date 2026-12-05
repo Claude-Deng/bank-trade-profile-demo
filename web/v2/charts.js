@@ -9,7 +9,8 @@
   const fmt = (v, digits = 1) => {
     const n = Number(v) || 0;
     if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(digits) + "B";
-    if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(digits) + "M";
+    if (Math.abs(n) >= 1e7) return (n / 1e6).toFixed(0) + "M";
+    if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(1) + "M";
     if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(0) + "K";
     return n.toFixed(0);
   };
