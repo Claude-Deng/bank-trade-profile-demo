@@ -1,0 +1,127 @@
+# 快速开始（本地跑起来）
+
+```bash
+cd bank_demo_data
+pip install -r requirements.txt
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+浏览器打开 `http://127.0.0.1:8000/`。Windows 上也可以直接双击 `启动演示.cmd`（没起服务会自动起，然后开浏览器）。
+
+不需要联网、不需要外部模型：`demo.db` 已经是生成好的演示库，`web/` 是原生 HTML/CSS/JS，没有前端构建步骤。
+
+重新生成演示数据：
+
+```bash
+python build_demo_data.py      # 生成 demo.db 与各 CSV
+python build_evidence.py       # 追加提单证据层（ports/buyers/bl_records）与英文标签
+```
+
+> 生成脚本会覆盖 `demo.db`，重跑后需要重启 uvicorn。
+
+---
+
+# 银行外贸企业画像 · 演示数据包
+
+# 银行外贸企业画像 · 演示数据包
+
+**这是演示数据，不是真实企业数据。** 企业名称、统一社会信用代码、报关记录全部由脚本合成，与任何真实主体无关；写进材料时保留"演示数据"标注。
+
+生成脚本：`build_demo_data.py`（Python 3，仅标准库）。库文件：`demo.db`（SQLite 3）。
+
+---
+
+## 一、包里有什么
+
+| 文件 | 内容 | 规模 |
+|---|---|---|
+| `demo.db` | 可查询的演示库（7 表 + 7 视图） | 30226 条报关记录 |
+| `trade_records.csv` | 报关明细（清洗后规则见数据字典） | 30226 行 |
+| `entities.csv` | 主体主表 | 300 行 |
+| `entity_aliases.csv` | 简称/曾用名/分支表述 | 3 行 |
+| `hs_chapters.csv` | HS 章节字典 | 11 行 |
+| `countries.csv` | 伙伴国字典 | 26 行 |
+| `demo_cases.csv` | 八个演示主体的预期答案 | 8 行 |
+| `数据字典.md` | 表/视图/指标口径 | — |
+| `采购数据接入说明.md` | 换成真实/采购数据的要求 | — |
+| `字段映射模板.xlsx` | 客户字段 → 标准字段的映射表 | — |
+
+覆盖期间 **2025-01 ~ 2026-09（21 个月）**，金额合计 **66.2 亿美元**，出口为主（约 72%）。
+
+## 二、快速开始
+
+```bash
+# 命令行
+sqlite3 demo.db "SELECT * FROM v_entity_profile WHERE entity_id='E0004';"
+
+# 或用 DB Browser for SQLite 直接打开 demo.db
+```
+
+Python：
+
+```python
+import sqlite3
+con = sqlite3.connect("demo.db")
+con.execute("SELECT entity_id, entity_name, yoy_ytd_pct FROM v_entity_profile LIMIT 5").fetchall()
+```
+
+## 三、五个指标卡（与演示话术一一对应）
+
+| 卡片 | metric_id | 口径一句话 | 视图 |
+|---|---|---|---|
+| 规模 | `trade_monthly` | 近 12 个月申报金额（美元，申报月） | `v_entity_month` / `v_entity_profile` |
+| 趋势 | `trade_ytd_yoy` | 2026 年 1–9 月 vs 2025 年 1–9 月，等长窗口 | `v_entity_profile` |
+| 品类 | `hs_structure` | 按 HS 两位章节的金额与占比 | `v_hs_structure` |
+| 伙伴国 | `partner_mix` | 按伙伴国的金额与占比 | `v_partner_mix` |
+| 覆盖度 | `data_coverage` | 有数据月数 / 应有月数 | `v_coverage` |
+
+规则：只统计 `amount_usd > 0` 且 `transit_flag = 0`（不含转口、不含退货与零值）。所有回答必须带"截至 2026-09"。
+
+## 四、八个演示主体与预期答案
+
+| 主体 | 演示用途 | 预期答案 |
+|---|---|---|
+| **E0004 长江精密制造** | 断崖式下滑 | 2026-08 单月 149,061 美元，环比 −47.9%；HS 87 整车 7 月还有 13.4 万，8 月归零 |
+| **E0031 海纳电子科技** | 高增长 | 今年 1–9 月 579 万，去年 323 万，同比 **+79.4%** |
+| **E0041 嘉禾进出口贸易** | 持续下滑 | 同比 **−25.0%**（1,917 万 vs 2,556 万） |
+| **E0051 广源供应链** | 新主体 | 首条记录 2026-03，只有 7 个月数据，同比无值 |
+| **E0061 立本机械** | 数据缺口 | 缺 **2025-07 ~ 2025-09**，覆盖度 18/21 |
+| **E0071 海纳服饰** | 零记录 | 库里没有任何记录，答"无数据"而不是"0" |
+| **E0011 / E0012 三和塑料** | 同名不同主体 | 同名、不同信用代码、不同省份，必须让用户选 |
+| **E0021 迅驰机械** | 别名 | 用简称或曾用名都能命中同一主体 |
+
+这八个在 `demo_cases.csv` 里，可直接作为演示脚本的分镜。
+
+## 五、故意埋的"脏"
+
+| 类型 | 数量 | 位置 |
+|---|---|---|
+| HS 编码缺失 | 8 条 | `trade_records.source='synthetic_dirty_missing_hs'` |
+| 金额为 0 | 5 条 | `..._dirty_zero_amount` |
+| 负数（退货） | 3 条 | `..._dirty_return` |
+| 国别写法混乱（MALAYSIA / jp / "VN " 等） | 10 条 | `..._dirty_country_text`，靠 `country_aliases` 归一 |
+| 完全重复记录 | 2 组 | `v_duplicate_candidates` |
+
+演示时把这几条调出来，比讲十句"我们重视数据质量"管用。
+
+## 六、演示界面与分析层
+
+```bash
+python -m uvicorn app:app --host 127.0.0.1 --port 8000   # 打开 http://127.0.0.1:8000
+```
+
+- 前端在 `web/`：原生 JS，无框架无 CDN，断网可用；右上角中英切换。
+- 界面语言：中文 / English / Tiếng Việt（右上角切换，`web/i18n.js` 三套键各 122 条）。
+- 接口：`/api/entities?q=&industry=&province=&sort=&page=`、`/api/meta`、`/api/resolve?q=`、`/api/entity/{id}`、`/api/drilldown/{id}`、`/api/shipments/{id}`、`/api/bl/{no}`、`/api/peers/{id}`、`/api/hypotheses/{id}`。
+- `analytics.py` 是分析层：同组对比 + 六条固定假设规则（主力品类中断、申报缺口、买家集中、无提单证据、转口剔除、规模分位；无数据单独处理）。
+  规则只给"成立 / 排除 / 证据不足"，不给概率；所有数字来自 SQL，模型不参与计算。
+- 同组口径：同省同行业，成员不足 4 家时退化到同行业；`品类集中度` 即 HHI×10000。
+- 证据层由 `build_evidence.py` 生成：`ports`、`buyers`、`bl_records`，视图 `v_buyer_mix`、`v_lane_mix`、`v_bl_detail`。
+
+## 七、重新生成
+
+```bash
+python build_demo_data.py
+```
+
+会覆盖同目录的 CSV 与 `demo.db`。规模、占比等参数在脚本顶部的 `MONTHS`、`INDUSTRY_HS`、`INDUSTRY_COUNTRY`、`SPECIAL` 里调。

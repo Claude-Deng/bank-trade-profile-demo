@@ -1,0 +1,82 @@
+{
+  "source": "B_两级表头文本金额.xlsx",
+  "columns": [
+    {
+      "sheet": "Sheet1",
+      "header_row": 1,
+      "column": "A",
+      "header": "企业信息|名称",
+      "field": "entity_name",
+      "confidence": 0.73,
+      "unit_scale": 1,
+      "needs_confirm": true,
+      "data_start": 3
+    },
+    {
+      "sheet": "Sheet1",
+      "header_row": 1,
+      "column": "B",
+      "header": "企业信息|代码",
+      "field": "uscc",
+      "confidence": 0.86,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 3
+    },
+    {
+      "sheet": "Sheet1",
+      "header_row": 1,
+      "column": "C",
+      "header": "申报信息|月份",
+      "field": "month",
+      "confidence": 0.86,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 3
+    },
+    {
+      "sheet": "Sheet1",
+      "header_row": 1,
+      "column": "D",
+      "header": "申报信息|HS",
+      "field": "hs_code",
+      "confidence": 0.86,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 3
+    },
+    {
+      "sheet": "Sheet1",
+      "header_row": 1,
+      "column": "E",
+      "header": "申报信息|国别",
+      "field": "partner_country",
+      "confidence": 0.86,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 3
+    },
+    {
+      "sheet": "Sheet1",
+      "header_row": 1,
+      "column": "F",
+      "header": "申报信息|币种",
+      "field": "currency",
+      "confidence": 0.86,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 3
+    },
+    {
+      "sheet": "Sheet1",
+      "header_row": 1,
+      "column": "G",
+      "header": "申报信息|金额",
+      "field": "amount",
+      "confidence": 0.73,
+      "unit_scale": 1,
+      "needs_confirm": true,
+      "data_start": 3
+    }
+  ]
+}

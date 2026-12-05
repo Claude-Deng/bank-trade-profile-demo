@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>外贸企业画像 · Trade Profile</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="mark">TP</span>
+    <div>
+      <div class="t1" data-i18n="app.title">外贸企业画像</div>
+      <div class="t2" data-i18n="app.subtitle">基于报关与提单数据的查询服务</div>
+    </div>
+    <span class="badge badge-demo" data-i18n="app.demoBadge">演示数据</span>
+  </div>
+  <div class="topright">
+    <div class="asof"><span data-i18n="app.asOf">数据截至</span> <b id="asof">—</b></div>
+    <div class="langsw">
+      <button class="lang on" data-lang="zh">中文</button>
+      <button class="lang" data-lang="en">EN</button>
+      <button class="lang" data-lang="vi">VI</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <aside class="panel">
+    <div class="search">
+      <label data-i18n="search.label">企业名称或统一社会信用代码</label>
+      <div class="searchrow">
+        <input id="q" data-i18n-ph="search.placeholder" placeholder="输入公司名，如 长江精密">
+        <button id="go" class="btn-primary" data-i18n="search.go">查询</button>
+      </div>
+    </div>
+    <div class="results" id="results"></div>
+
+    <div class="entity-card" id="entity-card"></div>
+
+    <div class="scenarios">
+      <div class="sc-title" data-i18n="scenarios.title">演示主体</div>
+      <div class="sc-list" id="scenario"></div>
+      <button class="browse-open" id="browse-open">
+        <span data-i18n="browse.open">浏览全部企业</span>
+        <b id="browse-count">300</b>
+      </button>
+    </div>
+
+
+    <div class="aside-foot">
+      <div class="foot-title" data-i18n="aside.sources">数据来源</div>
+      <ul>
+        <li data-i18n="aside.src1">报关明细（月度，2025-01 至 2026-09）</li>
+        <li data-i18n="aside.src2">美国进口提单（B/L，合成）</li>
+        <li data-i18n="aside.src3">企业与国别字典</li>
+      </ul>
+      <div class="foot-note" data-i18n="aside.note">演示数据，与企业实际情况无关。所有数字可下钻至单据。</div>
+    </div>
+  </aside>
+
+  <section class="content" id="content">
+    <div class="empty" id="empty">
+      <div class="empty-ico">⌕</div>
+      <div class="empty-t" data-i18n="empty.title">先选一家企业</div>
+      <div class="empty-s" data-i18n="empty.sub">输入名称、信用代码，或从左侧演示主体中选择</div>
+    </div>
+
+    <div class="workspace" id="workspace" hidden>
+      <div class="cards">
+        <article class="card" id="card-scale">
+          <div class="card-h"><span data-i18n="card.scale">规模</span><a class="link" data-drill="scale" data-i18n="card.basis">查看依据</a></div>
+          <div class="metric big" id="scale-total">—</div>
+          <div class="metric-sub"><span data-i18n="card.last12">近 12 个月</span></div>
+          <div class="split" id="scale-split"></div>
+        </article>
+
+        <article class="card" id="card-trend">
+          <div class="card-h"><span data-i18n="card.trend">趋势</span><a class="link" data-drill="trend" data-i18n="card.basis">查看依据</a></div>
+          <div class="metric big" id="trend-yoy">—</div>
+          <div class="metric-sub" id="trend-sub">—</div>
+          <svg class="spark" id="spark" viewBox="0 0 360 96" preserveAspectRatio="none"></svg>
+          <div class="axis" id="axis"></div>
+        </article>
+
+        <article class="card" id="card-hs">
+          <div class="card-h"><span data-i18n="card.hs">品类结构</span><a class="link" data-drill="hs" data-i18n="card.basis">查看依据</a></div>
+          <div class="bars" id="hs-bars"></div>
+        </article>
+
+        <article class="card" id="card-partners">
+          <div class="card-h"><span data-i18n="card.partners">贸易伙伴</span><a class="link" data-drill="partners" data-i18n="card.basis">查看依据</a></div>
+          <div class="bars" id="partner-bars"></div>
+        </article>
+
+        <article class="card" id="card-coverage">
+          <div class="card-h"><span data-i18n="card.coverage">数据覆盖度</span><a class="link" data-drill="coverage" data-i18n="card.basis">查看依据</a></div>
+          <div class="cov-wrap">
+            <div class="cov-num" id="cov-num">—</div>
+            <div class="cov-bar"><i id="cov-fill"></i></div>
+          </div>
+          <div class="cov-missing" id="cov-missing"></div>
+          <div class="cov-strip" id="cov-strip"></div>
+        </article>
+
+        <article class="card card-evidence" id="card-evidence">
+          <div class="card-h"><span data-i18n="card.evidence">单据证据</span><a class="link" data-evidence="1" data-i18n="card.basis">查看依据</a></div>
+          <div class="ev-grid">
+            <div><b id="ev-bl">—</b><span data-i18n="card.blCount">提单</span></div>
+            <div><b id="ev-buyers">—</b><span data-i18n="card.buyers">买家</span></div>
+            <div><b id="ev-lanes">—</b><span data-i18n="card.lanes">航线</span></div>
+            <div><b id="ev-null">—</b><span data-i18n="card.missingAmt">金额缺失</span></div>
+          </div>
+          <div class="ev-note" data-i18n="card.evidenceNote">提单为美国进口 B/L，金额为申报估值，部分票缺失。</div>
+        </article>
+
+        <article class="card card-wide" id="card-hyp">
+          <div class="card-h"><span data-i18n="card.hyp">可能原因</span><span class="card-sub" data-i18n="card.hypNote">逐条验证，不猜结论</span></div>
+          <div class="hyp-list" id="hyp-list"></div>
+        </article>
+      </div>
+
+      <div class="tabs">
+        <button class="tab on" data-tab="buyers" data-i18n="tab.buyers">美国买家</button>
+        <button class="tab" data-tab="lanes" data-i18n="tab.lanes">航线与港口</button>
+        <button class="tab" data-tab="recent" data-i18n="tab.recent">近期提单</button>
+        <button class="tab" data-tab="peers" data-i18n="tab.peers">同组对比</button>
+      </div>
+      <div class="tabpanel" id="tabpanel"></div>
+    </div>
+  </section>
+</main>
+
+<div class="drawer-mask" id="mask" hidden></div>
+<aside class="drawer" id="drawer" hidden>
+  <div class="drawer-h">
+    <div>
+      <div class="drawer-t" id="drawer-title">—</div>
+      <div class="drawer-s" id="drawer-sub">—</div>
+    </div>
+    <button class="x" id="drawer-close">×</button>
+  </div>
+  <div class="drawer-b" id="drawer-body"></div>
+</aside>
+
+<div class="modal-mask" id="bl-mask" hidden>
+  <div class="modal" id="bl-modal">
+    <div class="drawer-h">
+      <div>
+        <div class="drawer-t" id="bl-title">—</div>
+        <div class="drawer-s" id="bl-sub">—</div>
+      </div>
+      <button class="x" id="bl-close">×</button>
+    </div>
+    <div class="drawer-b" id="bl-body"></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="browse-mask" hidden>
+  <div class="modal browse-modal" id="browse-modal">
+    <div class="drawer-h">
+      <div>
+        <div class="drawer-t" data-i18n="browse.title">企业名录</div>
+        <div class="drawer-s" id="browse-sub">—</div>
+      </div>
+      <button class="x" id="browse-close">×</button>
+    </div>
+    <div class="browse-filters">
+      <input id="bq" data-i18n-ph="browse.filter" placeholder="按名称筛选">
+      <select id="bind"></select>
+      <select id="bprov"></select>
+      <select id="bsort">
+        <option value="total_12m" data-i18n="browse.sort.size">按规模</option>
+        <option value="yoy" data-i18n="browse.sort.yoy">按同比</option>
+        <option value="months" data-i18n="browse.sort.months">按数据完整度</option>
+        <option value="name" data-i18n="browse.sort.name">按名称</option>
+      </select>
+    </div>
+    <div class="browse-body">
+      <table class="browse-table">
+        <thead>
+          <tr>
+            <th data-i18n="browse.col.name">企业</th>
+            <th data-i18n="browse.col.industry">行业</th>
+            <th data-i18n="browse.col.province">省份</th>
+            <th class="num" data-i18n="browse.col.size">近 12 个月</th>
+            <th class="num" data-i18n="browse.col.yoy">同比</th>
+            <th class="num" data-i18n="browse.col.months">月份</th>
+            <th class="num" data-i18n="browse.col.bl">提单</th>
+          </tr>
+        </thead>
+        <tbody id="browse-rows"></tbody>
+      </table>
+    </div>
+    <div class="browse-foot">
+      <button class="pg" id="bprev" data-i18n="browse.prev">上一页</button>
+      <span id="bpage">1 / 1</span>
+      <button class="pg" id="bnext" data-i18n="browse.next">下一页</button>
+      <span class="browse-hint" id="bhint"></span>
+    </div>
+  </div>
+</div>
+
+<script src="/static/i18n.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

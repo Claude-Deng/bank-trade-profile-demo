@@ -1,0 +1,104 @@
+{
+  "source": "C_一表多块.xlsx",
+  "columns": [
+    {
+      "sheet": "汇总",
+      "header_row": 2,
+      "column": "A",
+      "header": "企业名称",
+      "field": "entity_name",
+      "confidence": 0.86,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 3
+    },
+    {
+      "sheet": "汇总",
+      "header_row": 2,
+      "column": "B",
+      "header": "HS",
+      "field": "hs_code",
+      "confidence": 1.0,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 3
+    },
+    {
+      "sheet": "汇总",
+      "header_row": 2,
+      "column": "C",
+      "header": "金额",
+      "field": "amount",
+      "confidence": 0.55,
+      "unit_scale": 1,
+      "needs_confirm": true,
+      "data_start": 3
+    },
+    {
+      "sheet": "汇总",
+      "header_row": 2,
+      "column": "D",
+      "header": "月份",
+      "field": "month",
+      "confidence": 1.0,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 3
+    },
+    {
+      "sheet": "汇总",
+      "header_row": 2,
+      "column": "E",
+      "header": "国别",
+      "field": "partner_country",
+      "confidence": 1.0,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 3
+    },
+    {
+      "sheet": "汇总",
+      "header_row": 9,
+      "column": "A",
+      "header": "代码",
+      "field": "uscc",
+      "confidence": 0.55,
+      "unit_scale": 1,
+      "needs_confirm": true,
+      "data_start": 10
+    },
+    {
+      "sheet": "汇总",
+      "header_row": 9,
+      "column": "B",
+      "header": "名称",
+      "field": "entity_name",
+      "confidence": 0.55,
+      "unit_scale": 1,
+      "needs_confirm": true,
+      "data_start": 10
+    },
+    {
+      "sheet": "汇总",
+      "header_row": 9,
+      "column": "C",
+      "header": "数量",
+      "field": "quantity",
+      "confidence": 0.86,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 10
+    },
+    {
+      "sheet": "汇总",
+      "header_row": 9,
+      "column": "D",
+      "header": "重量(kg)",
+      "field": "weight",
+      "confidence": 0.55,
+      "unit_scale": 1,
+      "needs_confirm": true,
+      "data_start": 10
+    }
+  ]
+}

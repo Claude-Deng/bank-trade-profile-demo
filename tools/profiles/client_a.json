@@ -1,0 +1,82 @@
+{
+  "source": "A_标题单位万元.xlsx",
+  "columns": [
+    {
+      "sheet": "2025出口",
+      "header_row": 5,
+      "column": "A",
+      "header": "序号",
+      "field": null,
+      "confidence": 0,
+      "unit_scale": 1,
+      "needs_confirm": true,
+      "data_start": 6
+    },
+    {
+      "sheet": "2025出口",
+      "header_row": 5,
+      "column": "B",
+      "header": "统一社会信用代码",
+      "field": "uscc",
+      "confidence": 1.0,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 6
+    },
+    {
+      "sheet": "2025出口",
+      "header_row": 5,
+      "column": "C",
+      "header": "企业名称",
+      "field": "entity_name",
+      "confidence": 0.86,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 6
+    },
+    {
+      "sheet": "2025出口",
+      "header_row": 5,
+      "column": "D",
+      "header": "出口日期",
+      "field": "date",
+      "confidence": 1.0,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 6
+    },
+    {
+      "sheet": "2025出口",
+      "header_row": 5,
+      "column": "E",
+      "header": "HS编码",
+      "field": "hs_code",
+      "confidence": 1.0,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 6
+    },
+    {
+      "sheet": "2025出口",
+      "header_row": 5,
+      "column": "F",
+      "header": "目的国",
+      "field": "partner_country",
+      "confidence": 1.0,
+      "unit_scale": 1,
+      "needs_confirm": false,
+      "data_start": 6
+    },
+    {
+      "sheet": "2025出口",
+      "header_row": 5,
+      "column": "G",
+      "header": "金额(万元)",
+      "field": "amount",
+      "confidence": 0.86,
+      "unit_scale": 10000,
+      "needs_confirm": false,
+      "data_start": 6
+    }
+  ]
+}
