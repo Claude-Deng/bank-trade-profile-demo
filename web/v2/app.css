@@ -196,15 +196,29 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   overflow:hidden;box-shadow:var(--shadow)}
 .net-svg{width:100%;height:calc(100vh - 250px);min-height:520px;display:block;cursor:grab}
 .net-svg.dragging{cursor:grabbing}
-.edge{stroke:#b9cfdd;stroke-linecap:round;cursor:pointer}
-.edge.sel{stroke:var(--cyan);}
-.node circle{stroke:#fff;stroke-width:2;cursor:pointer}
+.edge{stroke-linecap:round;cursor:pointer}
+.edge-country{stroke:#9fb6c9;stroke-opacity:.85}
+.edge-buyer{stroke:#0aa3b8;stroke-opacity:.55}
+.edge-supplier{stroke:#c07b1b;stroke-opacity:.55}
+.edge.sel{stroke-opacity:1;stroke-width:4 !important}
+.edge-country.sel{stroke:#41637f}
+.edge-buyer.sel{stroke:#087f90}
+.edge-supplier.sel{stroke:#9a5f0d}
+.node circle,.node rect{stroke:#fff;stroke-width:2;cursor:pointer}
 .node.center circle{fill:var(--navy)}
 .node.country circle{fill:#2c6f94}
-.node.buyer circle{fill:var(--cyan)}
-.node text{fill:#22374d;font-size:10.5px;pointer-events:none}
-.node.center text{fill:#fff;font-size:12px;font-weight:700}
-.node.sel circle{stroke:var(--amber);stroke-width:3}
+.node.buyer circle{fill:#0aa3b8}
+.node.supplier rect{fill:#c07b1b}
+.node text{fill:#22374d;font-size:10.5px;pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+.node.center text{fill:#0d1b2a;font-size:12px;font-weight:700}
+.node.supplier text{fill:#8a5510;font-weight:600}
+.node.country text{fill:#2c4a63;font-weight:700}
+.node.sel circle,.node.sel rect{stroke:var(--amber);stroke-width:3}
+.net-legend i.sq{border-radius:2px;transform:rotate(45deg)}
+.net-legend i.line{width:16px;height:0;border-radius:0;border-top:2px solid #9fb6c9;margin-bottom:3px}
+.net-legend .lg{display:flex;align-items:center;gap:5px}
+.net-side .agg-note{background:#f4f7fa;border:1px solid var(--line);border-radius:8px;padding:8px 10px;
+  font-size:11.5px;color:var(--ink-2);line-height:1.45;margin-top:10px}
 .net-tools{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
 .net-tools button{width:30px;height:30px;border-radius:7px;border:1px solid var(--line);background:#fff;
   cursor:pointer;font-size:14px;color:var(--ink-2);line-height:1}
@@ -250,3 +264,5 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   .card{box-shadow:none;border-color:#ddd;break-inside:avoid}
   body{background:#fff}
 }
+
+.rowline{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:3px 0;font-size:12.5px}

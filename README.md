@@ -19,6 +19,11 @@ python build_evidence.py       # 追加提单证据层（ports/buyers/bl_records
 
 > 生成脚本会覆盖 `demo.db`，重跑后需要重启 uvicorn。
 
+## GTI Demo 1.3 — relationship network
+
+Named suppliers (import side), named buyers (bills of lading), country aggregates, edge-level evidence.
+See `GTI_DEMO_1_3.md`; screenshots in `docs/shots/demo13/`.
+
 ## 给下一轮提示词作者的说明（Agent notes）
 
 - **English / for the prompt author:** `AGENT_NOTES.md` — what is real vs simulated, known weaknesses ranked by demo risk, traps that already cost time, three ready-to-use next briefs, and open questions.

@@ -611,10 +611,11 @@
           </div>
           <div id="graph"></div>
           <div class="net-legend">
-            <span><i style="background:#08182a"></i>${esc(T("net.legend.center"))}</span>
-            <span><i style="background:#2c6f94"></i>${esc(T("net.legend.country"))}</span>
-            <span><i style="background:#0fb5c9"></i>${esc(T("net.legend.buyer"))}</span>
-            <span style="color:#8fa2b6">${esc(T("net.legend.edge"))}</span>
+            <span class="lg"><i style="background:#08182a"></i>${esc(T("net.legend.center"))}</span>
+            <span class="lg"><i style="background:#2c6f94"></i>${esc(T("net.legend.country"))}</span>
+            <span class="lg"><i style="background:#0aa3b8"></i>${esc(T("net.legend.buyer"))}</span>
+            <span class="lg"><i class="sq" style="background:#c07b1b"></i>${esc(T("net.legend.supplier"))}</span>
+            <span class="lg"><i class="line"></i>${esc(T("net.legend.edge"))}</span>
           </div>
         </div>
         <div class="card net-side" id="net-side"></div>
@@ -632,50 +633,91 @@
   function renderNetSide(sel, data) {
     const host = $("#net-side");
     if (!host) return;
-    let body = "";
-    if (sel.type === "center") {
-      body = `<h3 style="margin-bottom:4px">${esc(T("net.panel"))}</h3>
-        <div class="sub" style="margin-bottom:10px">${esc(T("net.panel.pick"))}</div>
+    const center = data.center || {};
+    const head = `<h3 style="margin-bottom:2px">${esc(T("net.panel"))}</h3>
+      <div class="sub" style="margin-bottom:10px">${esc(T("net.panel.pick"))}</div>`;
+
+    if (sel.type === "edge") {
+      const e = sel.edge, d = e.data || {};
+      const name = e.kind === "country" ? label(d) : (d.name || "");
+      const sub = e.kind === "country"
+        ? T("net.edge.aggregate")
+        : (d.country_name || d.code || "") + " · " + T("net.edge." + (e.kind === "buyer" ? "export" : "import"));
+      host.innerHTML = `<h3>${esc(name)}</h3><div class="sub">${esc(sub)}</div>
         <div class="side-block"><h4>${esc(T("net.evidence"))}</h4>
           <div class="kv">
-            <dt>${esc(T("net.monthly"))}</dt><dd>${esc(data.center.months || 0)}</dd>
-            <dt>${esc(T("common.total"))}</dt><dd>${esc(money(data.center.total_usd))}</dd>
-            <dt>${esc(T("net.bls"))}</dt><dd>${esc((data.buyers || []).length)}</dd>
+            <dt>${esc(T("common.value"))}</dt><dd>${esc(money(e.value))}</dd>
+            ${d.records != null ? `<dt>${esc(T("net.records"))}</dt><dd>${esc(d.records)}</dd>` : ""}
+            ${d.bl_count != null ? `<dt>${esc(T("net.bls"))}</dt><dd>${esc(d.bl_count)}</dd>` : ""}
+            <dt>${esc(T("net.first"))}</dt><dd>${esc(d.first || "—")}</dd>
+            <dt>${esc(T("net.last"))}</dt><dd>${esc(d.last || "—")}</dd>
+            <dt>${esc(T("net.evidence.source"))}</dt><dd>${esc(T("net.ev." + (e.evidence || "customs_aggregate")))}</dd>
           </div></div>
-        <div class="side-block"><h4>${esc(T("net.suppliers"))}</h4>
-        ${(data.suppliers || []).length
-          ? (data.suppliers || []).slice(0, 6).map((sp) => `<div class="rowline">
-              <span>${esc(sp.name || label(sp))} <i class="mut">${esc(sp.code)}</i></span>
-              <b>${esc(money(sp.usd))}</b></div>`).join("")
-          : `<div class="mut">${esc(T("common.none"))}</div>`}
-      </div>
-      <div class="side-block"><h4>${esc(T("common.country"))}</h4>
-          ${(data.partners || []).slice(0, 6).map((p) => `<div style="display:flex;gap:8px;font-size:12.5px;padding:3px 0">
-            <span style="flex:1;color:var(--ink-2)">${esc(label(p))}</span>
-            <b>${esc(money(p.usd))}</b></div>`).join("")}</div>`;
-    } else if (sel.type === "country") {
-      const p = sel.node.data;
-      body = `<h3>${esc(label(p))}</h3>
-        <div class="sub">${esc(p.code)} · ${esc(T("net.records"))} ${esc(p.records)}</div>
+        <div class="agg-note">${esc(T("net.edge.note"))}</div>`;
+      return;
+    }
+
+    if (sel.type === "supplier") {
+      const sp = sel.node.data;
+      host.innerHTML = `<h3>${esc(sp.name || "")}</h3>
+        <div class="sub">${esc(sp.country_name || sp.code || "")} · ${esc(T("net.supplier.role"))}</div>
         <div class="side-block"><div class="kv">
+          <dt>${esc(T("common.value"))}</dt><dd>${esc(money(sp.usd))}</dd>
+          <dt>${esc(T("net.records"))}</dt><dd>${esc(sp.records || 0)}</dd>
+          <dt>${esc(T("net.first"))}</dt><dd>${esc(sp.first || "—")}</dd>
+          <dt>${esc(T("net.last"))}</dt><dd>${esc(sp.last || "—")}</dd>
+          <dt>${esc(T("net.evidence.source"))}</dt><dd>${esc(T("net.ev.customs_import"))}</dd>
+        </div></div>`;
+      return;
+    }
+
+    if (sel.type === "buyer") {
+      const b = sel.node.data;
+      host.innerHTML = `<h3>${esc(b.name || "")}</h3>
+        <div class="sub">${esc(b.country_name || b.country_code || "")} · ${esc(T("net.buyer.role"))}</div>
+        <div class="side-block"><div class="kv">
+          <dt>${esc(T("common.value"))}</dt><dd>${esc(money(b.usd))}</dd>
+          <dt>${esc(T("net.bls"))}</dt><dd>${esc(b.bls != null ? b.bls : (b.bl_count || 0))}</dd>
+          <dt>${esc(T("net.first"))}</dt><dd>${esc(b.first || "—")}</dd>
+          <dt>${esc(T("net.last"))}</dt><dd>${esc(b.last || "—")}</dd>
+          <dt>${esc(T("net.evidence.source"))}</dt><dd>${esc(T("net.ev.bill_of_lading"))}</dd>
+        </div></div>`;
+      return;
+    }
+
+    if (sel.type === "country") {
+      const p = sel.node.data;
+      host.innerHTML = head + `<div class="side-block"><h4>${esc(label(p))}</h4>
+        <div class="kv">
           <dt>${esc(T("common.value"))}</dt><dd>${esc(money(p.usd))}</dd>
           <dt>${esc(T("common.export"))}</dt><dd>${esc(money(p.export_usd))}</dd>
           <dt>${esc(T("common.import"))}</dt><dd>${esc(money(p.import_usd))}</dd>
+          <dt>${esc(T("net.records"))}</dt><dd>${esc(p.records || 0)}</dd>
           <dt>${esc(T("net.first"))}</dt><dd>${esc(p.first || "—")}</dd>
           <dt>${esc(T("net.last"))}</dt><dd>${esc(p.last || "—")}</dd>
-        </div></div>`;
-    } else {
-      const b = sel.node.data;
-      body = `<h3>${esc(b.name || "")}</h3>
-        <div class="sub">${esc(b.country_name || b.country_code || "")}</div>
-        <div class="side-block"><div class="kv">
-          <dt>${esc(T("common.value"))}</dt><dd>${esc(money(b.usd))}</dd>
-          <dt>${esc(T("net.bls"))}</dt><dd>${esc(b.bl_count || 0)}</dd>
-          <dt>${esc(T("net.first"))}</dt><dd>${esc(b.first || "—")}</dd>
-          <dt>${esc(T("net.last"))}</dt><dd>${esc(b.last || "—")}</dd>
-        </div></div>`;
+        </div></div>
+        <div class="agg-note">${esc(T("net.edge.aggregate"))}</div>`;
+      return;
     }
-    host.innerHTML = body;
+
+    const list = (rows, fmt) => rows.length
+      ? rows.map((r) => `<div class="rowline"><span>${fmt.html ? fmt.html(r) : esc(fmt.name(r))}</span><b>${esc(money(r.usd))}</b></div>`).join("")
+      : `<div class="mut">—</div>`;
+
+    host.innerHTML = head + `
+      <div class="side-block"><h4>${esc(T("net.kpi"))}</h4>
+        <div class="kv">
+          <dt>${esc(T("common.export"))}</dt><dd>${esc((center.export_usd || 0) > 0 ? money(center.export_usd) : "—")}</dd>
+          <dt>${esc(T("common.import"))}</dt><dd>${esc((center.import_usd || 0) > 0 ? money(center.import_usd) : "—")}</dd>
+          <dt>${esc(T("net.months"))}</dt><dd>${esc(center.months || 0)}</dd>
+          <dt>${esc(T("common.total"))}</dt><dd>${esc(((center.export_usd || 0) + (center.import_usd || 0)) > 0 ? money((center.export_usd || 0) + (center.import_usd || 0)) : "—")}</dd>
+        </div></div>
+      <div class="side-block"><h4>${esc(T("net.suppliers"))}</h4>
+        ${list((data.suppliers || []).slice(0, 6), { html: (r) => esc(r.name || "") + ` <i class="mut">${esc(r.code || "")}</i>` })}</div>
+      <div class="side-block"><h4>${esc(T("net.buyers"))}</h4>
+        ${list((data.buyers || []).slice(0, 6), { name: (r) => r.name || "" })}</div>
+      <div class="side-block"><h4>${esc(T("common.country"))}</h4>
+        ${(data.partners || []).slice(0, 6).map((p) => `<div class="rowline"><span>${esc(label(p))}</span><b>${esc(money(p.usd))}</b></div>`).join("")}</div>`;
   }
 
   /* ---------------- report ---------------- */

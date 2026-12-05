@@ -644,34 +644,54 @@ def _tier_counts(conn):
 
 
 def _network_edges(partners, suppliers, buyers):
-    """One flat edge list so the UI can draw and explain every line the same way."""
+    """One flat edge list so the UI can draw and explain every line the same way.
+
+    Every edge carries its own direction and evidence type: a country line is an
+    aggregate of customs rows, a buyer line is a bill of lading, a supplier line is
+    an import-side customs row. `aggregate` marks the lines that are statistics
+    rather than a transaction with a named company.
+    """
     edges = []
     for p_ in partners:
-        edges.append({"id": "c-" + p_["code"], "kind": "country", "code": p_["code"],
-                      "label": p_["label"], "label_en": p_["label_en"],
-                      "usd": p_["usd"], "records": p_["records"],
-                      "first": p_["first"], "last": p_["last"], "direction": p_["direction"]})
+        direction = p_["direction"]
+        edges.append({
+            "id": "c:" + p_["code"], "kind": "country", "code": p_["code"],
+            "source": "center", "target": "c:" + p_["code"], "direction": direction,
+            "label": p_["label"], "label_en": p_["label_en"], "label_vi": p_.get("label_vi"),
+            "usd": p_["usd"], "export_usd": p_["export_usd"], "import_usd": p_["import_usd"],
+            "records": p_["records"], "first": p_["first"], "last": p_["last"],
+            "evidence": "customs_aggregate", "aggregate": True,
+        })
     for sp in suppliers:
-        edges.append({"id": "s-" + (sp["uid"] or sp["code"]), "kind": "supplier",
-                      "code": sp["code"], "uid": sp["uid"], "name": sp["name"],
-                      "label": sp["label"], "label_en": sp["label_en"],
-                      "usd": sp["usd"], "records": sp["records"],
-                      "first": sp["first"], "last": sp["last"], "direction": "import"})
+        edges.append({
+            "id": "s:" + sp["uid"], "kind": "supplier", "code": sp["code"],
+            "uid": sp["uid"], "name": sp["name"], "source": "s:" + sp["uid"], "target": "center",
+            "direction": "import", "label": sp["name"], "label_en": sp["name"],
+            "usd": sp["usd"], "records": sp["records"], "first": sp["first"], "last": sp["last"],
+            "evidence": "customs_import", "aggregate": False,
+        })
     for b in buyers:
-        edges.append({"id": "b-" + b["buyer_id"], "kind": "buyer", "code": b["country_code"],
-                      "uid": b["buyer_id"], "name": b["name"],
-                      "label": b["name"], "label_en": b["name"],
-                      "usd": b["usd"], "records": b["bls"],
-                      "first": (b["first"] or "")[:7], "last": (b["last"] or "")[:7],
-                      "direction": "export"})
+        edges.append({
+            "id": "b:" + b["buyer_id"], "kind": "buyer", "code": b["country_code"],
+            "uid": b["buyer_id"], "name": b["name"], "source": "center", "target": "b:" + b["buyer_id"],
+            "direction": "export", "label": b["name"], "label_en": b["name"],
+            "usd": b["usd"], "records": b["bls"], "first": b["first"], "last": b["last"],
+            "evidence": "bill_of_lading", "aggregate": False,
+        })
     return edges
 
 
 def network(conn, entity_uid, limit=40):
-    """Observed trade relationships only: partner countries and named buyers."""
+    """Observed trade relationships: partner countries, named buyers, named suppliers.
+
+    A country node is a national aggregate; a buyer or supplier node exists only when
+    a specific counterparty is named in the records. Unnamed import flow is therefore
+    kept in the country aggregate and never turned into a mesh node.
+    """
     ent = conn.execute("SELECT * FROM entities WHERE uid = ?", (entity_uid,)).fetchone()
     if ent is None:
         return None
+
     partners = []
     for row in conn.execute("""
             SELECT partner_country AS code,
@@ -684,34 +704,37 @@ def network(conn, entity_uid, limit=40):
             GROUP BY partner_country ORDER BY usd DESC LIMIT ?""",
                        (ent["entity_id"], limit)):
         lab = _label(conn, "countries", "code", row["code"])
-        partners.append({"code": row["code"], "label": lab["label"], "label_en": lab["label_en"], "label_vi": lab["label_vi"],
+        partners.append({"code": row["code"], "label": lab["label"], "label_en": lab["label_en"],
+                         "label_vi": lab["label_vi"],
                          "usd": round(row["usd"], 2), "export_usd": round(row["export_usd"], 2),
                          "import_usd": round(row["import_usd"], 2), "records": row["records"],
                          "first": row["first"], "last": row["last"],
                          "direction": ("both" if row["export_usd"] and row["import_usd"]
                                        else ("export" if row["export_usd"] else "import"))})
+
     suppliers = []
     for row in conn.execute("""
-            SELECT COALESCE(t.partner_entity_uid, '') AS uid, t.partner_country AS code,
+            SELECT t.partner_entity_uid AS uid, t.partner_country AS code,
                    SUM(t.amount_usd) AS usd, COUNT(*) AS records,
                    MIN(t.month) AS first, MAX(t.month) AS last
             FROM trade_records t
             WHERE t.entity_id = ? AND t.transit_flag = 0 AND t.amount_usd > 0
               AND lower(t.direction) IN ('i','import')
-            GROUP BY COALESCE(t.partner_entity_uid, ''), t.partner_country
+              AND t.partner_entity_uid IS NOT NULL AND t.partner_entity_uid <> ''
+            GROUP BY t.partner_entity_uid, t.partner_country
             ORDER BY usd DESC LIMIT ?""", (ent["entity_id"], limit)):
         lab = _label(conn, "countries", "code", row["code"])
-        name = None
-        if row["uid"]:
-            e = conn.execute("SELECT legal_name, english_name FROM entities WHERE uid = ?",
-                             (row["uid"],)).fetchone()
-            if e:
-                name = e["english_name"] or e["legal_name"]
-        suppliers.append({"uid": row["uid"] or None, "name": name, "code": row["code"],
-                          "label": name or lab["label"], "label_en": name or lab["label_en"],
-                          "label_vi": name or lab["label_vi"],
+        e = conn.execute("SELECT legal_name, english_name, native_name FROM entities WHERE uid = ?",
+                         (row["uid"],)).fetchone()
+        name = (e["english_name"] or e["legal_name"] or e["native_name"]) if e else None
+        if not name:
+            continue
+        suppliers.append({"uid": row["uid"], "name": name, "code": row["code"],
+                          "country_name": lab["label"], "country_name_en": lab["label_en"],
+                          "label": name, "label_en": name, "label_vi": name,
                           "usd": round(row["usd"], 2), "records": row["records"],
-                          "first": row["first"], "last": row["last"]})
+                          "first": row["first"], "last": row["last"],
+                          "direction": "import", "evidence": "customs_import", "aggregate": False})
 
     buyers = []
     for row in conn.execute("""
@@ -722,32 +745,42 @@ def network(conn, entity_uid, limit=40):
             WHERE r.entity_id = ?
             GROUP BY b.buyer_id ORDER BY usd DESC LIMIT ?""",
                        (ent["entity_id"], limit)):
+        lab = _label(conn, "countries", "code", row["country_code"])
         buyers.append({"buyer_id": row["buyer_id"], "name": row["name"], "city": row["city"],
                        "state": row["state"], "country": row["country"],
-                       "country_code": row["country_code"], "usd": round(row["usd"] or 0, 2),
-                       "bls": row["bls"], "first": row["first"], "last": row["last"]})
+                       "country_code": row["country_code"],
+                       "country_name": lab["label"], "country_name_en": lab["label_en"],
+                       "usd": round(row["usd"] or 0, 2), "bls": row["bls"],
+                       "first": (row["first"] or "")[:7], "last": (row["last"] or "")[:7],
+                       "direction": "export", "evidence": "bill_of_lading", "aggregate": False})
+
     agg = conn.execute(
         """
-        SELECT COALESCE(SUM(amount_usd), 0) AS total_usd,
+        SELECT COALESCE(SUM(CASE WHEN lower(direction) IN ('e','export') THEN amount_usd ELSE 0 END), 0) AS export_usd,
+               COALESCE(SUM(CASE WHEN lower(direction) IN ('i','import') THEN amount_usd ELSE 0 END), 0) AS import_usd,
                COUNT(DISTINCT month) AS months,
-               MIN(month) AS first_month,
-               MAX(month) AS last_month
-          FROM trade_records
-         WHERE entity_id = ?
-        """,
-        (ent["entity_id"],),
-    ).fetchone()
+               MIN(month) AS first_month, MAX(month) AS last_month
+          FROM trade_records WHERE entity_id = ?
+        """, (ent["entity_id"],)).fetchone()
+    edges = _network_edges(partners, suppliers, buyers)
     return {
         "center": {"uid": ent["uid"], "name": ent["legal_name"] or ent["name"],
                    "english_name": ent["english_name"], "country_code": ent["country_code"],
                    "province": ent["province"], "industry": ent["industry"],
                    "data_status": ent["data_status"],
-                   "total_usd": round(float(agg["total_usd"] or 0), 2),
+                   "total_usd": round(float(agg["export_usd"]) + float(agg["import_usd"]), 2),
+                   "export_usd": round(float(agg["export_usd"]), 2),
+                   "import_usd": round(float(agg["import_usd"]), 2),
                    "months": int(agg["months"] or 0),
                    "first_month": agg["first_month"], "last_month": agg["last_month"]},
         "partners": partners, "suppliers": suppliers, "buyers": buyers,
-        "edges": _network_edges(partners, suppliers, buyers),
-        "note": "edges are observed trade flows, not ownership or contracts",
+        "edges": edges,
+        "summary": {"countries": len(partners), "suppliers": len(suppliers),
+                    "buyers": len(buyers),
+                    "named_links": len(suppliers) + len(buyers)},
+        "note": "country lines are customs aggregates; buyer lines are bills of lading; "
+                "supplier lines are import-side customs rows. No node is invented "
+                "without a named counterparty.",
     }
 
 
