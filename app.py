@@ -41,9 +41,11 @@ async def _no_store_v2(request, call_next):
     app.mount("/v2/static", StaticFiles(directory=V2_WEB), name="v2-static")
 
 # V2 read model (additive). v1 routes below are untouched.
-from gti.api import router as v1_router  # noqa: E402
+from gti.api import router as v1_router
+from gti.profile_api import router as profile_router  # noqa: E402
 
 app.include_router(v1_router)
+app.include_router(profile_router, prefix="/v1")
 
 
 def db():

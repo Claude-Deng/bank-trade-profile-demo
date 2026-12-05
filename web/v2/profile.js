@@ -1,0 +1,360 @@
+/* Company profile tabs: overview, registration & ownership, people & group, risk, licences, trade. */
+(function () {
+  "use strict";
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[c]));
+  }
+  function fmt(usd) {
+    if (usd == null || isNaN(usd)) return "—";
+    const n = Number(usd);
+    if (Math.abs(n) >= 1e9) return "$" + (n / 1e9).toFixed(2) + "B";
+    if (Math.abs(n) >= 1e6) return "$" + (n / 1e6).toFixed(2) + "M";
+    if (Math.abs(n) >= 1e3) return "$" + (n / 1e3).toFixed(0) + "K";
+    return "$" + n.toFixed(0);
+  }
+  function pct(v) { return v == null ? "—" : Number(v).toFixed(1) + "%"; }
+  function num(v) { return v == null ? "—" : Number(v).toLocaleString("en-US"); }
+  function T(k, v) { return window.L ? window.L(window.STATE && window.STATE.lang || "zh", k, v) : k; }
+
+  function injectStyles() {
+    if (document.getElementById("gti-tabs-style")) return;
+    const css = `
+    .etabs{display:flex;gap:26px;border-bottom:1px solid #e3e9f0;margin:18px 0 18px;flex-wrap:wrap}
+    .etab{border:0;background:none;padding:10px 2px;font:600 13.5px/1.2 var(--font,inherit);color:#5b6f82;cursor:pointer;position:relative}
+    .etab .n{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:9px;background:#eef3f8;color:#33506b;font-size:11px}
+    .etab.on{color:#102a43}
+    .etab.on:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:#1675b9}
+    .tab-pane{display:none}.tab-pane.on{display:block}
+    .kpi-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+    .kpi-cell{background:#fff;border:1px solid #e3e9f0;border-radius:12px;padding:12px 14px}
+    .kpi-cell .k{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7c8fa3}
+    .kpi-cell .v{font:700 22px/1.2 var(--font,inherit);color:#102a43;margin-top:4px}
+    .kpi-cell .s{font-size:11px;color:#8b9cad;margin-top:2px}
+    .mini-grid{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:14px}
+    .mini-grid .card{margin:0}
+    .kv{display:grid;grid-template-columns:104px 1fr;gap:6px 12px;font-size:12.5px;margin:0}
+    .kv dt{color:#7c8fa3}.kv dd{margin:0;color:#1c2f42}
+    .mini-grid .ev-row{grid-template-columns:76px 40px minmax(96px,1fr) 64px 52px;gap:8px;font-size:12px}
+  .ev-row{display:grid;grid-template-columns:88px 62px 1fr 92px 74px;gap:10px;align-items:center;padding:9px 0;border-bottom:1px dashed #e8eef4;font-size:12.5px}
+    .ev-row:last-child{border-bottom:0}
+    .ev-date{color:#7c8fa3;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .sev{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;font-weight:600}
+    .sev.h{background:#fdecec;color:#b3261e}.sev.m{background:#fff4e2;color:#a35a00}.sev.l{background:#eef3f8;color:#33506b}
+    .ev-type{font-weight:600;color:#21384d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ev-amt{text-align:right;font-variant-numeric:tabular-nums;color:#21384d}
+    .ev-status{text-align:right;color:#5b6f82}
+    .chips{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 12px}
+    .chip{border:1px solid #dbe4ee;background:#fff;border-radius:999px;padding:4px 10px;font-size:12px;color:#4a6076;cursor:pointer}
+    .chip.on{background:#102a43;color:#fff;border-color:#102a43}
+    .tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+    .tbl th{text-align:left;color:#fff;background:#102a43;padding:8px 10px;font-weight:600;font-size:11px;letter-spacing:.04em}
+    .tbl td{padding:9px 10px;border-bottom:1px solid #edf2f7;color:#1c2f42;cursor:pointer}
+    .tbl tr:hover td{background:#f6f9fc}
+    .tbl .r{text-align:right;font-variant-numeric:tabular-nums}
+    .link{color:#1675b9;text-decoration:none;font-weight:600}
+    .badge{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;background:#eef3f8;color:#33506b}
+    .badge.exp{background:#fdecec;color:#b3261e}
+    .drawer-mask{position:fixed;inset:0;background:rgba(11,31,51,.28);z-index:60;display:none}
+    .drawer-mask.on{display:block}
+    .drawer{position:fixed;top:0;right:0;height:100%;width:520px;max-width:92vw;background:#fff;z-index:61;transform:translateX(100%);transition:transform .22s ease;display:flex;flex-direction:column}
+    .drawer.on{transform:none}
+    .drawer .h{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid #e8eef4}
+    .drawer .h b{font-size:14px}
+    .drawer .b{padding:16px 18px;overflow:auto;flex:1}
+    .drawer .f{padding:12px 18px;border-top:1px solid #e8eef4;display:flex;gap:10px;justify-content:flex-end}
+    .btn{border:1px solid #dbe4ee;background:#fff;border-radius:9px;padding:7px 12px;font-size:12.5px;cursor:pointer;color:#21384d}
+    .btn.primary{background:#102a43;color:#fff;border-color:#102a43}
+    .empty{padding:26px;text-align:center;color:#7c8fa3;font-size:12.5px}
+    @media(max-width:860px){.kpi-strip{grid-template-columns:repeat(2,1fr)}.mini-grid{grid-template-columns:1fr}}
+    `;
+    const st = document.createElement("style");
+    st.id = "gti-tabs-style";
+    st.textContent = css;
+    document.head.appendChild(st);
+  }
+
+  function drawer(title, rows, opts) {
+    injectStyles();
+    let mask = document.getElementById("gt-drawer-mask");
+    if (!mask) {
+      mask = document.createElement("div");
+      mask.id = "gt-drawer-mask";
+      mask.className = "drawer-mask";
+      mask.innerHTML = '<aside class="drawer" id="gt-drawer"><div class="h"><b id="gt-drawer-title"></b><span class="badge" id="gt-drawer-type"></span><span style="flex:1"></span><button class="btn" id="gt-drawer-x">×</button></div><div class="b" id="gt-drawer-body"></div><div class="f" id="gt-drawer-foot"></div></aside>';
+      document.body.appendChild(mask);
+      mask.addEventListener("click", (e) => { if (e.target === mask) close(); });
+      document.getElementById("gt-drawer-x").addEventListener("click", close);
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+    }
+    function close() { mask.classList.remove("on"); }
+    document.getElementById("gt-drawer-title").textContent = title;
+    document.getElementById("gt-drawer-type").textContent = (opts && opts.type) || "";
+    document.getElementById("gt-drawer-body").innerHTML = rows;
+    const foot = document.getElementById("gt-drawer-foot");
+    foot.innerHTML = "";
+    if (opts && opts.href) {
+      const a = document.createElement("a");
+      a.className = "btn primary";
+      a.href = opts.href;
+      a.textContent = opts.hrefLabel || "Open";
+      foot.appendChild(a);
+    }
+    const b = document.createElement("button");
+    b.className = "btn";
+    b.textContent = "Close";
+    b.addEventListener("click", close);
+    foot.appendChild(b);
+    mask.classList.add("on");
+  }
+
+  function kv(rows) {
+    return '<dl class="kv">' + rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v == null || v === "" ? "—" : esc(v)}</dd>`).join("") + "</dl>";
+  }
+
+  function sevClass(s) { return s >= 3 ? "h" : s === 2 ? "m" : "l"; }
+  function sevLabel(s) { const k = s >= 3 ? "high" : s === 2 ? "med" : "low"; return (typeof T === "function" && T("ev.sev." + k)) || k.toUpperCase(); }
+
+  /* ---------------- panes ---------------- */
+
+  function overviewPane(e, rel, ev, ctx) {
+    const c = (rel && rel.coverage) || {};
+    const counts = ev && ev.counts ? ev.counts : {};
+    const riskCount = (counts.judicial || 0) + (counts.admin || 0) + (counts.operation || 0);
+    const cell = (k, v, s) => `<div class="kpi-cell"><div class="k">${esc(k)}</div><div class="v">${v}</div><div class="s">${esc(s || "")}</div></div>`;
+    const riskRows = Object.entries(counts).filter(([k]) => k !== "all").map(([k, v]) =>
+      `<div class="ev-row"><div class="ev-date"></div><div></div><div class="ev-type">${esc(T("ev.cat." + k, {}) || k)}</div><div class="ev-amt">${v}</div><div></div></div>`).join("");
+    const recent = (ev.items || []).slice(0, 5).map((x) =>
+      `<div class="ev-row"><div class="ev-date">${esc(x.event_date)}</div><div><span class="sev ${sevClass(x.severity)}">${sevLabel(x.severity)}</span></div><div class="ev-type">${esc(x.title_zh || x.title_en)}</div><div class="ev-amt">${x.amount_usd ? fmt(x.amount_usd) : "—"}</div><div class="ev-status">${esc(T("ev.status." + (x.status || ""), {}) || (x.status || ""))}</div></div>`).join("")
+      || `<div class="empty">${esc(T("ev.none"))}</div>`;
+    const markets = ((rel && rel.markets) || []).slice(0, 5).map((m) =>
+      `<div class="ev-row"><div class="ev-date"></div><div></div><div class="ev-type">${esc(document.documentElement.lang === "zh" ? (m.label || m.label_en) : (m.label_en || m.label || m.code))}</div><div class="ev-amt">${fmt(m.export_usd || m.company_export_usd || m.usd)}</div><div class="ev-status">${pct(m.share_pct)}</div></div>`).join("")
+      || `<div class="empty">—</div>`;
+    return `
+      <div class="kpi-strip">
+        ${cell(T("kpi.export"), fmt(c.export_usd), T("kpi.scope_lifetime"))}
+        ${cell(T("kpi.import"), fmt(c.import_usd), T("kpi.scope_lifetime"))}
+        ${cell(T("kpi.markets"), num(c.markets), T("kpi.scope_lifetime"))}
+        ${cell(T("kpi.events"), num(ev.total || 0), T("kpi.last") + " " + (((ev.items || [])[0] || {}).event_date || "—"))}
+        ${cell(T("reg.capital"), ctx && ctx.reg && ctx.reg.registration ? fmt(ctx.reg.registration.capital_usd) : "—", T("kpi.as_of"))}
+        ${cell(T("sh.title"), num(ctx && ctx.shs ? ctx.shs.total : 0), T("kpi.as_of"))}
+        ${cell(T("off.title"), num(ctx && ctx.off ? ctx.off.total : 0), T("kpi.as_of"))}
+        ${cell(T("lic.title"), num(ctx && ctx.lic ? ctx.lic.total : 0), T("kpi.as_of"))}
+      </div>
+      <div class="mini-grid">
+        <div class="card"><div class="card-head"><div><h3>${esc(T("ov.risk"))} · ${riskCount}</h3></div></div>
+          <div style="padding:6px 16px 14px">${riskRows || '<div class="empty">—</div>'}</div></div>
+        <div class="card"><div class="card-head"><div><h3>${esc(T("ov.recent"))}</h3></div></div>
+          <div style="padding:6px 16px 14px">${recent}</div></div>
+        <div class="card"><div class="card-head"><div><h3>${esc(T("ov.markets"))}</h3></div></div>
+          <div style="padding:6px 16px 14px">${markets}</div></div>
+      </div>`;
+  }
+
+  function registrationPane(reg, shs, ctrl) {
+    const r = reg.registration || {};
+    const info = kv([
+      ["登记号", r.reg_no], ["登记机关", r.reg_authority], ["成立日期", r.reg_date],
+      ["企业类型", r.legal_form], ["注册资本", (r.capital_amount ? Number(r.capital_amount).toLocaleString("en-US") + " " + r.capital_currency : "—")],
+      ["折合美元", fmt(r.capital_usd)], ["实缴比例", pct((r.paid_in_ratio || 0) * 100)],
+      ["状态", regStatus(r.status)], ["注册地址", r.address],
+    ]);
+    const changes = (reg.changes || []).map((c) =>
+      `<div class="ev-row"><div class="ev-date">${esc(c.change_date)}</div><div></div><div class="ev-type">${esc(T("ev.type." + c.field, {}) || c.field)}</div><div class="ev-amt">${esc(c.old_value || "—")}</div><div class="ev-status">${esc(c.new_value || "")}</div></div>`).join("")
+      || `<div class="empty">—</div>`;
+    const rows = (shs.items || []).map((s) =>
+      `<tr data-kind="sh" data-id="${esc(s.id)}"><td><span class="badge">${s.holder_type === "person" || s.holder_type === "P" ? T("sh.type.person") : T("sh.type.entity")}</span> ${esc(s.holder_name)}</td>
+       <td class="r">${pct(s.share_pct)}</td><td class="r">${fmt(s.capital_usd)}</td><td>${esc(s.since || "")}</td>
+       <td>${s.until ? esc(s.until) : `<span class="badge">${esc(T("off.current"))}</span>`}</td></tr>`).join("");
+    return `
+      <div class="card"><div class="card-head"><div><h3>${esc(T("reg.title"))}</h3></div></div><div style="padding:8px 18px 16px">${info}</div></div>
+      <div class="mini-grid" style="margin-top:14px;grid-template-columns:1fr 1fr">
+        <div class="card"><div class="card-head"><div><h3>${esc(T("reg.changes"))} · ${(reg.changes || []).length}</h3></div></div><div style="padding:6px 16px 14px">${changes}</div></div>
+        <div class="card"><div class="card-head"><div><h3>${esc(T("ov.ctrl"))}</h3></div></div><div style="padding:10px 18px 16px">${ctrl || '<div class="empty">—</div>'}</div></div>
+      </div>
+      <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("sh.title"))} · ${shs.total || 0}</h3></div></div>
+        <table class="tbl"><thead><tr><th>${esc(T("sh.holder"))}</th><th class="r">${esc(T("sh.pct"))}</th><th class="r">${esc(T("sh.capital"))}</th><th>${esc(T("sh.since"))}</th><th>${esc(T("sh.until"))}</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="5"><div class="empty">${esc(T("sh.none"))}</div></td></tr>`}</tbody></table></div>`;
+  }
+
+  function peoplePane(off, grp) {
+    const rows = (off.items || []).map((o) =>
+      `<tr data-kind="person" data-id="${esc(o.person_uid)}"><td>${esc(o.name_zh || o.name_en)}</td><td><span class="badge">${esc(T("off.role." + o.role, {}) || o.role)}</span></td>
+       <td>${esc(o.since || "")}</td><td>${o.until ? esc(o.until) : `<span class="badge">${esc(T("off.current"))}</span>`}</td></tr>`).join("");
+    const group = grp && grp.group;
+    const members = group ? (grp.members || []).slice(0, 12).map((m) =>
+      `<tr data-kind="entity" data-id="${esc(m.member_uid)}"><td>${esc(m.entity_name)}</td><td>${esc(m.relation)}</td><td class="r">${pct(m.share_pct)}</td><td class="r">${fmt(m.capital_usd)}</td></tr>`).join("") : "";
+    return `
+      <div class="card"><div class="card-head"><div><h3>${esc(T("off.title"))} · ${off.total || 0}</h3></div></div>
+        <table class="tbl"><thead><tr><th>${esc(T("off.name"))}</th><th>${esc(T("off.role"))}</th><th>${esc(T("off.since"))}</th><th>${esc(T("off.until"))}</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="4"><div class="empty">—</div></td></tr>`}</tbody></table></div>
+      ${group ? `<div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(group.group_name)}</h3><div class="sub">${esc(T("grp.sub", { n: group.member_count, cap: fmt(group.total_capital_usd) }))}</div></div>
+        <a class="link" href="#/group/${esc(group.group_id)}">${esc(T("grp.open"))}</a></div>
+        <table class="tbl"><thead><tr><th>${esc(T("grp.member"))}</th><th>${esc(T("grp.relation"))}</th><th class="r">${esc(T("sh.pct"))}</th><th class="r">${esc(T("sh.capital"))}</th></tr></thead>
+        <tbody>${members || `<tr><td colspan="4"><div class="empty">—</div></td></tr>`}</tbody></table></div>`
+      : `<div class="card" style="margin-top:14px"><div class="empty">${esc(T("grp.none"))}</div></div>`}`;
+  }
+
+  function licensesPane(lic) {
+    const rows = (lic.items || []).map((l) => {
+      const exp = l.status === "expired";
+      return `<tr data-kind="lic" data-id="${esc(l.license_id)}"><td>${esc(T("lic.type." + l.license_type, {}) || l.license_type)}</td>
+        <td>${esc(l.license_no)}</td><td>${esc(l.authority)}</td><td>${esc(l.issued_at)}</td>
+        <td>${esc(l.expires_at)}</td><td><span class="badge ${exp ? "exp" : ""}">${esc(l.status)}</span></td></tr>`;
+    }).join("");
+    return `<div class="card"><div class="card-head"><div><h3>${esc(T("lic.title"))} · ${lic.total || 0}</h3><div class="sub">${esc(T("lic.sub"))}</div></div></div>
+      <table class="tbl"><thead><tr><th>${esc(T("lic.type"))}</th><th>${esc(T("lic.no"))}</th><th>${esc(T("lic.authority"))}</th><th>${esc(T("lic.issued"))}</th><th>${esc(T("lic.expires"))}</th><th>${esc(T("lic.status"))}</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="6"><div class="empty">—</div></td></tr>`}</tbody></table></div>`;
+  }
+
+
+
+
+  function holderType(t) {
+    const k = String(t || "").toUpperCase();
+    if (k === "E" || k === "ENTITY") return T("sh.type.entity");
+    if (k === "P" || k === "PERSON") return T("sh.type.person");
+    return t || "—";
+  }
+
+  function regStatus(s) {
+    const map = { active: "reg.status.active", cancelled: "reg.status.cancelled", revoked: "reg.status.revoked", suspended: "reg.status.suspended" };
+    return map[s] ? T(map[s]) : (s || "—");
+  }
+
+  function roleLabel(role) {
+    const map = { legal_rep: "off.role.legal", chair: "off.role.chair", gm: "off.role.gm", director: "off.role.director", supervisor: "off.role.supervisor", cfo: "off.role.cfo" };
+    return map[role] ? T(map[role]) : role;
+  }
+
+  function licType(t) {
+    const map = { business: "lic.type.business", import_export: "lic.type.export", export: "lic.type.export", iso9001: "lic.type.quality", quality: "lic.type.quality", customs: "lic.type.customs", trademark: "lic.type.trademark", patent: "lic.type.patent", software: "lic.type.software" };
+    return map[t] ? T(map[t]) : t;
+  }
+
+  function riskPane(ev) {
+    const items = ev.items || [];
+    const cats = [["all", T("ev.all")], ["judicial", T("ev.cat.judicial")], ["admin", T("ev.cat.admin")], ["change", T("ev.cat.change")], ["tender", T("ev.cat.tender")], ["operation", T("ev.cat.operation")]];
+    const counts = ev.counts || {};
+    const chips = cats.map(([k, label]) => `<span class="chip${k === "all" ? " on" : ""}" data-cat="${k}">${esc(label)} ${k === "all" ? (ev.total || 0) : (counts[k] || 0)}</span>`).join("");
+    const rows = items.map((x) => `<div class="ev-row" data-cat="${esc(x.category)}"><div class="ev-date">${esc(x.event_date)}</div>
+      <div><span class="sev ${sevClass(x.severity)}">${sevLabel(x.severity)}</span></div>
+      <div class="ev-type">${esc(x.title_zh || x.title_en)}</div>
+      <div class="ev-amt">${x.amount_usd ? fmt(x.amount_usd) : "—"}</div>
+      <div class="ev-status">${esc(T("ev.status." + (x.status || ""), {}) || (x.status || ""))}</div></div>`).join("");
+    return `<div class="card"><div class="card-head"><div><h3>${esc(T("risk.title"))}</h3><div class="sub">${esc(T("risk.sub"))} · ${esc(T("risk.window"))}</div></div></div>
+      <div style="padding:12px 18px 18px"><div class="chips">${chips}</div><div id="ev-list">${rows || `<div class="empty">${esc(T("ev.none"))}</div>`}</div></div></div>`;
+  }
+
+  /* ---------------- mount ---------------- */
+
+  async function mount(view, ctx) {
+    injectStyles();
+    const { e, rel, ev, uid, t } = ctx;
+    const api = window.GTI_API || ((p) => fetch("/v1" + p).then((r) => (r.ok ? r.json() : null)));
+    let reg = null, shs = null, off = null, grp = null, lic = null;
+    try {
+      const [a, b, c, d, f] = await Promise.all([
+        api("/entities/" + encodeURIComponent(uid) + "/registration"),
+        api("/entities/" + encodeURIComponent(uid) + "/shareholders?size=20"),
+        api("/entities/" + encodeURIComponent(uid) + "/officers?size=20"),
+        api("/entities/" + encodeURIComponent(uid) + "/group"),
+        api("/entities/" + encodeURIComponent(uid) + "/licenses?size=20"),
+      ]);
+      reg = a; shs = b; off = c; grp = d; lic = f;
+    } catch (err) { /* panes fall back to empty */ }
+
+    const trade = document.createElement("div");
+    trade.className = "tab-pane";
+    trade.id = "tab-trade";
+    while (view.children.length > 1) trade.appendChild(view.children[1]);
+
+    const ind = document.createElement("section");
+    ind.className = "ind";
+    ind.id = "tab-overview";
+    ind.innerHTML = overviewPane(e, rel, ev, { reg: reg, shs: shs, off: off, lic: lic });
+
+    const regPane = document.createElement("section");
+    regPane.className = "tab-pane";
+    regPane.id = "tab-reg";
+    let ctrl = null;
+    if (shs && (shs.items || []).length) {
+      const top = [...shs.items].sort((a, b) => (b.share_pct || 0) - (a.share_pct || 0))[0];
+      ctrl = `<div style="font-size:12.5px;line-height:1.7">${esc(T("ov.ctrl.line", { p: top.holder_name, n: ((shs.items || []).find((x) => (x.holder_type || "").toUpperCase() === "P") || {}).holder_name || "—" }))}<br><span class="badge">${esc(T("ov.ctrl.inferred"))}</span></div>`;
+    }
+    regPane.innerHTML = reg ? registrationPane(reg, shs || { items: [], total: 0 }, ctrl) : '<div class="empty">—</div>';
+
+    const pplPane = document.createElement("section");
+    pplPane.className = "tab-pane";
+    pplPane.id = "tab-people";
+    pplPane.innerHTML = peoplePane(off || { items: [], total: 0 }, grp);
+
+    const licPane = document.createElement("section");
+    licPane.className = "tab-pane";
+    licPane.id = "tab-lic";
+    licPane.innerHTML = licensesPane(lic || { items: [], total: 0 });
+
+    const riskSection = document.createElement("section");
+    riskSection.className = "tab-pane";
+    riskSection.id = "tab-risk";
+    riskSection.innerHTML = riskPane(ev);
+
+    const tabs = document.createElement("div");
+    tabs.className = "etabs";
+    const counts = {
+      reg: (reg && reg.counts ? reg.counts.changes : 0) + (shs ? shs.total : 0),
+      people: (off ? off.total : 0) + (grp && grp.group ? grp.group.member_count : 0),
+      ev: ev.total || 0,
+      lic: lic ? lic.total : 0,
+      trade: 0,
+    };
+    const mk = (id, label, n, on) =>
+      `<button class="etab${on ? " on" : ""}" data-tab="${id}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ""}</button>`;
+    tabs.innerHTML =
+      mk("overview", T("tab.overview"), null, true) +
+      mk("reg", T("tab.reg"), counts.reg) +
+      mk("people", T("tab.people"), counts.people) +
+      mk("risk", T("tab.risk"), counts.ev) +
+      mk("lic", T("tab.lic"), counts.lic) +
+      mk("trade", T("tab.trade"), null);
+    tabs.addEventListener("click", (evt) => {
+      const b = evt.target.closest(".etab");
+      if (!b) return;
+      tabs.querySelectorAll(".etab").forEach((x) => x.classList.toggle("on", x === b));
+      view.querySelectorAll(".tab-pane, #tab-overview").forEach((p) => p.classList.remove("on"));
+      const target = b.dataset.tab === "overview" ? ind : document.getElementById("tab-" + b.dataset.tab);
+      if (target) target.classList.add("on");
+    });
+
+    view.appendChild(tabs);
+    view.appendChild(ind);
+    view.appendChild(regPane);
+    view.appendChild(pplPane);
+    view.appendChild(riskSection);
+    view.appendChild(licPane);
+    view.appendChild(trade);
+    ind.classList.add("on");
+    trade.classList.remove("on");
+
+    // row → drawer
+    view.addEventListener("click", (evt) => {
+      const tr = evt.target.closest("tr[data-kind]");
+      if (!tr) return;
+      const kind = tr.dataset.kind, id = tr.dataset.id;
+      if (kind === "person") { location.hash = "#/person/" + id; return; }
+      if (kind === "entity") { location.hash = "#/entity/" + id; return; }
+      if (kind === "sh" && shs) {
+        const s = (shs.items || []).find((x) => x.id === id);
+        if (s) drawer(s.holder_name, kv([["Type", s.holder_type], ["Share", pct(s.share_pct)], ["Capital", fmt(s.capital_usd)], ["Since", s.since], ["Until", s.until || "—"]]), { type: "shareholder", href: s.profile_url, hrefLabel: "Open" });
+      }
+      if (kind === "lic" && lic) {
+        const l = (lic.items || []).find((x) => x.license_id === id);
+        if (l) drawer(T("lic.type." + l.license_type, {}) || l.license_type, kv([["No.", l.license_no], ["Authority", l.authority], ["Issued", l.issued_at], ["Expires", l.expires_at], ["Status", l.status], ["Scope", l.scope]]), { type: "licence" });
+      }
+    });
+  }
+
+  window.GTIProfile = { mount: mount, drawer: drawer, injectStyles: injectStyles, fmt: fmt, kv: kv };
+})();

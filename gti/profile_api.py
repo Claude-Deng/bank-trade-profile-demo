@@ -1,0 +1,258 @@
+"""W2 read APIs: registration, ownership, people, groups, licences, person & group pages."""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, HTTPException, Query
+
+from gti import db
+
+router = APIRouter()
+
+PROVENANCE_LABEL = {
+    "demo_curated": "curated demo record",
+    "synthetic_generated": "synthetic generated",
+    "synthetic_inferred": "synthetic inferred",
+}
+
+
+def _con():
+    return db.connect()
+
+
+def _one(con, sql: str, params: tuple = ()):
+    row = con.execute(sql, params).fetchone()
+    return dict(row) if row else None
+
+
+def _entity(con, uid: str):
+    row = _one(con, "SELECT entity_id, uid, entity_name, display_name_en, country_code, industry, province, city FROM entities WHERE uid=?", (uid,))
+    if not row:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "uid": uid})
+    return row
+
+
+def _page(page: int, size: int) -> tuple:
+    size = max(1, min(size, 100))
+    page = max(1, page)
+    return (page - 1) * size, size
+
+
+def _sources(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    seen = {}
+    for r in rows:
+        sid = r.get("source_id") or "src_syn"
+        seen[sid] = {"source_id": sid, "provenance": r.get("provenance") or "synthetic_generated", "as_of": r.get("as_of") or "2025-12-31"}
+    return list(seen.values())
+
+
+@router.get("/entities/{uid}/registration")
+def registration(uid: str):
+    con = _con()
+    try:
+        e = _entity(con, uid)
+        reg = _one(con, "SELECT * FROM entity_registration WHERE entity_id=?", (e["entity_id"],))
+        if not reg:
+            raise HTTPException(status_code=404, detail={"error": "no_registration"})
+        changes = [dict(r) for r in con.execute(
+            "SELECT change_id, field, old_value, new_value, change_date, event_ref FROM entity_reg_changes WHERE entity_id=? ORDER BY change_date DESC",
+            (e["entity_id"],)).fetchall()]
+        return {
+            "entity": {"uid": e["uid"], "name": e["entity_name"], "name_en": e["display_name_en"]},
+            "registration": reg,
+            "changes": changes,
+            "counts": {"changes": len(changes)},
+            "sources": _sources([reg]),
+        }
+    finally:
+        con.close()
+
+
+@router.get("/entities/{uid}/shareholders")
+def shareholders(uid: str, type: Optional[str] = None, page: int = 1, size: int = 20):
+    con = _con()
+    try:
+        e = _entity(con, uid)
+        off, lim = _page(page, size)
+        where = ["entity_id=?"]
+        params: List[Any] = [e["entity_id"]]
+        if type in ("person", "entity"):
+            where.append("holder_type=?")
+            params.append(type)
+        w = " AND ".join(where)
+        total = con.execute("SELECT COUNT(*) FROM shareholders WHERE " + w, tuple(params)).fetchone()[0]
+        rows = [dict(r) for r in con.execute(
+            "SELECT id, holder_type, holder_uid, holder_name, share_pct, capital_usd, since, until, provenance "
+            "FROM shareholders WHERE " + w + " ORDER BY share_pct DESC LIMIT ? OFFSET ?",
+            tuple(params) + (lim, off)).fetchall()]
+        counts = {"all": con.execute("SELECT COUNT(*) FROM shareholders WHERE entity_id=?", (e["entity_id"],)).fetchone()[0],
+                  "person": con.execute("SELECT COUNT(*) FROM shareholders WHERE entity_id=? AND holder_type='person'", (e["entity_id"],)).fetchone()[0],
+                  "entity": con.execute("SELECT COUNT(*) FROM shareholders WHERE entity_id=? AND holder_type='entity'", (e["entity_id"],)).fetchone()[0]}
+        for r in rows:
+            r["is_current"] = r.get("until") is None
+            r["profile_url"] = ("#/person/" if r["holder_type"] == "person" else "#/entity/") + str(r["holder_uid"])
+        return {"items": rows, "total": total, "page": page, "size": lim, "counts": counts, "sources": _sources(rows)}
+    finally:
+        con.close()
+
+
+@router.get("/entities/{uid}/officers")
+def officers(uid: str, role: Optional[str] = None, page: int = 1, size: int = 20):
+    con = _con()
+    try:
+        e = _entity(con, uid)
+        off, lim = _page(page, size)
+        where = ["o.entity_id=?"]
+        params: List[Any] = [e["entity_id"]]
+        if role:
+            where.append("o.role=?")
+            params.append(role)
+        w = " AND ".join(where)
+        total = con.execute("SELECT COUNT(*) FROM officers o WHERE " + w, tuple(params)).fetchone()[0]
+        rows = [dict(r) for r in con.execute(
+            "SELECT o.id, o.person_uid, p.name_zh, p.name_en, o.role, o.since, o.until, o.provenance "
+            "FROM officers o LEFT JOIN persons p ON p.person_uid=o.person_uid WHERE " + w +
+            " ORDER BY CASE o.role WHEN 'legal_rep' THEN 0 WHEN 'chair' THEN 1 ELSE 2 END, o.since LIMIT ? OFFSET ?",
+            tuple(params) + (lim, off)).fetchall()]
+        for r in rows:
+            r["is_current"] = r.get("until") is None
+            r["profile_url"] = "#/person/" + str(r["person_uid"])
+        counts = {k: con.execute("SELECT COUNT(*) FROM officers WHERE entity_id=? AND role=?", (e["entity_id"], k)).fetchone()[0]
+                  for k in ("legal_rep", "chair", "director", "supervisor", "gm", "cfo")}
+        return {"items": rows, "total": total, "page": page, "size": lim, "counts": counts, "sources": _sources(rows)}
+    finally:
+        con.close()
+
+
+@router.get("/entities/{uid}/group")
+def entity_group(uid: str):
+    con = _con()
+    try:
+        e = _entity(con, uid)
+        mine = _one(con, "SELECT * FROM group_members WHERE member_uid=?", (e["uid"],))
+        if not mine:
+            return {"group": None, "members": [], "parent": None, "counts": {"members": 0}, "sources": []}
+        members = [dict(r) for r in con.execute(
+            "SELECT m.member_uid, m.relation, m.share_pct, e2.entity_name, e2.display_name_en, e2.country_code, e2.industry, r.capital_usd "
+            "FROM group_members m LEFT JOIN entities e2 ON e2.uid=m.member_uid LEFT JOIN entity_registration r ON r.entity_id=e2.entity_id "
+            "WHERE m.group_id=? ORDER BY m.share_pct DESC", (mine["group_id"],)).fetchall()]
+        parent = _one(con, "SELECT uid, entity_name, display_name_en FROM entities WHERE uid=?", (mine["parent_uid"],))
+        total_cap = sum((m.get("capital_usd") or 0) for m in members)
+        return {
+            "group": {"group_id": mine["group_id"], "group_name": mine["group_name"], "member_count": len(members),
+                      "total_capital_usd": round(total_cap, 2)},
+            "members": members,
+            "parent": parent,
+            "counts": {"members": len(members)},
+            "sources": [{"source_id": "src_syn", "provenance": "synthetic_generated", "as_of": "2025-12-31"}],
+        }
+    finally:
+        con.close()
+
+
+@router.get("/entities/{uid}/licenses")
+def licenses(uid: str, type: Optional[str] = None, status: Optional[str] = None, page: int = 1, size: int = 20):
+    con = _con()
+    try:
+        e = _entity(con, uid)
+        off, lim = _page(page, size)
+        where = ["entity_id=?"]
+        params: List[Any] = [e["entity_id"]]
+        if type:
+            where.append("license_type=?")
+            params.append(type)
+        if status:
+            where.append("status=?")
+            params.append(status)
+        w = " AND ".join(where)
+        total = con.execute("SELECT COUNT(*) FROM licenses WHERE " + w, tuple(params)).fetchone()[0]
+        rows = [dict(r) for r in con.execute(
+            "SELECT license_id, license_type, license_no, authority, issued_at, expires_at, status, scope, provenance "
+            "FROM licenses WHERE " + w + " ORDER BY expires_at IS NULL, expires_at LIMIT ? OFFSET ?",
+            tuple(params) + (lim, off)).fetchall()]
+        counts = {"all": con.execute("SELECT COUNT(*) FROM licenses WHERE entity_id=?", (e["entity_id"],)).fetchone()[0],
+                  "valid": con.execute("SELECT COUNT(*) FROM licenses WHERE entity_id=? AND status='valid'", (e["entity_id"],)).fetchone()[0],
+                  "expired": con.execute("SELECT COUNT(*) FROM licenses WHERE entity_id=? AND status='expired'", (e["entity_id"],)).fetchone()[0]}
+        return {"items": rows, "total": total, "page": page, "size": lim, "counts": counts, "sources": _sources(rows)}
+    finally:
+        con.close()
+
+
+@router.get("/persons/{person_uid}")
+def person(person_uid: str):
+    con = _con()
+    try:
+        p = _one(con, "SELECT * FROM persons WHERE person_uid=?", (person_uid,))
+        if not p:
+            raise HTTPException(status_code=404, detail={"error": "not_found", "person_uid": person_uid})
+        positions = [dict(r) for r in con.execute(
+            "SELECT o.entity_id, e.uid, e.entity_name, e.display_name_en, o.role, o.since, o.until "
+            "FROM officers o JOIN entities e ON e.entity_id=o.entity_id WHERE o.person_uid=? ORDER BY o.until IS NOT NULL, o.since DESC",
+            (person_uid,)).fetchall()]
+        holdings = [dict(r) for r in con.execute(
+            "SELECT s.entity_id, e.uid, e.entity_name, e.display_name_en, s.share_pct, s.since, s.until "
+            "FROM shareholders s JOIN entities e ON e.entity_id=s.entity_id WHERE s.holder_type='person' AND s.holder_uid=? ORDER BY s.share_pct DESC",
+            (person_uid,)).fetchall()]
+        return {"person": p, "positions": positions, "holdings": holdings,
+                "counts": {"positions": len(positions), "holdings": len(holdings)},
+                "sources": [{"source_id": "src_syn", "provenance": p.get("provenance"), "as_of": p.get("as_of")}]}
+    finally:
+        con.close()
+
+
+@router.get("/groups/{group_id}")
+def group(group_id: str):
+    con = _con()
+    try:
+        head = _one(con, "SELECT * FROM group_members WHERE group_id=? LIMIT 1", (group_id,))
+        if not head:
+            raise HTTPException(status_code=404, detail={"error": "not_found", "group_id": group_id})
+        members = [dict(r) for r in con.execute(
+            "SELECT m.member_uid, m.relation, m.share_pct, e.entity_name, e.display_name_en, e.country_code, e.industry, r.capital_usd "
+            "FROM group_members m LEFT JOIN entities e ON e.uid=m.member_uid LEFT JOIN entity_registration r ON r.entity_id=e.entity_id "
+            "WHERE m.group_id=? ORDER BY m.share_pct DESC", (group_id,)).fetchall()]
+        trade = con.execute(
+            "SELECT COALESCE(SUM(t.amount_usd),0) FROM trade_records t JOIN entities e ON e.entity_id=t.entity_id "
+            "WHERE e.uid IN (SELECT member_uid FROM group_members WHERE group_id=?) AND t.transit_flag=0 AND t.amount_usd>0",
+            (group_id,)).fetchone()[0]
+        return {"group": {"group_id": group_id, "group_name": head["group_name"], "member_count": len(members),
+                          "total_capital_usd": round(sum((m.get("capital_usd") or 0) for m in members), 2),
+                          "total_trade_usd": round(trade or 0, 2)},
+                "members": members, "counts": {"members": len(members)},
+                "sources": [{"source_id": "src_syn", "provenance": "synthetic_generated", "as_of": "2025-12-31"}]}
+    finally:
+        con.close()
+
+
+@router.get("/search")
+def search(q: str = Query(..., min_length=1), type: Optional[str] = None, limit: int = 10):
+    con = _con()
+    try:
+        lim = max(1, min(limit, 50))
+        out: List[Dict[str, Any]] = []
+        if type in (None, "entity"):
+            rows = con.execute(
+                "SELECT uid, entity_name, display_name_en, country_code, industry FROM entities "
+                "WHERE entity_type='company' AND (entity_name LIKE ? OR COALESCE(display_name_en,'') LIKE ?) LIMIT ?",
+                ("%" + q + "%", "%" + q + "%", lim)).fetchall()
+            for r in rows:
+                out.append({"type": "entity", "uid": r["uid"], "name": r["entity_name"],
+                            "subtitle": "%s · %s" % (r["country_code"], r["industry"]), "href": "#/entity/" + r["uid"]})
+        if type in (None, "person"):
+            rows = con.execute(
+                "SELECT person_uid, name_zh, name_en, country_code FROM persons WHERE name_zh LIKE ? OR name_en LIKE ? LIMIT ?",
+                ("%" + q + "%", "%" + q + "%", lim)).fetchall()
+            for r in rows:
+                out.append({"type": "person", "uid": r["person_uid"], "name": r["name_zh"] or r["name_en"],
+                            "subtitle": "%s · %s" % (r["country_code"], r["name_en"]), "href": "#/person/" + r["person_uid"]})
+        if type in (None, "group"):
+            rows = con.execute(
+                "SELECT group_id, group_name, COUNT(*) n FROM group_members WHERE group_name LIKE ? GROUP BY group_id LIMIT ?",
+                ("%" + q + "%", lim)).fetchall()
+            for r in rows:
+                out.append({"type": "group", "uid": r["group_id"], "name": r["group_name"],
+                            "subtitle": "%d members" % r["n"], "href": "#/group/" + r["group_id"]})
+        return {"items": out[:lim], "total": len(out), "page": 1, "size": lim}
+    finally:
+        con.close()

@@ -181,6 +181,10 @@
     const parts = h.split("/").filter(Boolean);
     if (!parts.length) return "dashboard";
     if (parts[0] === "entity") return "entity";
+    if (parts[0] === "person" || parts[0] === "group") {
+      if (parts[1]) state["_" + parts[0]] = parts[1];
+      return parts[0];
+    }
     if (parts[0] === "network" || parts[0] === "report" || parts[0] === "opportunities") {
       if (parts[1]) { state.uid = parts[1]; localStorage.setItem("gti.uid", parts[1]); }
       return parts[0];
@@ -213,6 +217,16 @@
       const uid = location.hash.split("/")[2] || state.uid;
       if (!uid) { location.hash = "#/companies"; return; }
       return renderOpportunities(view, uid);
+    }
+    if (page === "person") {
+      const pid = location.hash.split("/")[2] || state._person;
+      if (!pid) { location.hash = "#/companies"; return; }
+      return renderPerson(view, pid);
+    }
+    if (page === "group") {
+      const gid = location.hash.split("/")[2] || state._group;
+      if (!gid) { location.hash = "#/companies"; return; }
+      return renderGroup(view, gid);
     }
     if (page === "coverage") return renderCoverage(view);
     return renderDashboard(view);
@@ -750,8 +764,8 @@
 
     let ev = { total: 0, counts: {}, items: [] };
     try { ev = await get("/entities/" + encodeURIComponent(uid) + "/events?limit=120"); } catch (err) { /* no events */ }
-    if (window.mountEntityTabs) {
-      window.mountEntityTabs(view, { e: e, rel: rel, ev: ev, uid: uid, t: T });
+    if (window.GTIProfile) {
+      window.GTIProfile.mount(view, { e: e, rel: rel, ev: ev, uid: uid, t: T });
     }
   }
 
@@ -1118,6 +1132,54 @@
   }
 
   /* ---------------- coverage ---------------- */
+
+  async function roleLabel(role) {
+    const map = { legal_rep: "off.role.legal", chair: "off.role.chair", gm: "off.role.gm", director: "off.role.director", supervisor: "off.role.supervisor", cfo: "off.role.cfo" };
+    return map[role] ? T(map[role]) : role;
+  }
+
+  async function renderPerson(view, pid) {
+    view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.loading"))}</div></div>`;
+    let d;
+    try { d = await get("/persons/" + encodeURIComponent(pid)); } catch (e) {
+      view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.not_found"))}</div></div>`;
+      return;
+    }
+    const p = d.person || {};
+    const rows = (d.positions || []).map((x) => `<tr data-uid="${esc(x.uid)}"><td>${esc(x.entity_name)}</td><td><span class="badge">${esc(roleLabel(x.role))}</span></td><td>${esc(x.since || "")}</td><td>${x.until ? esc(x.until) : `<span class="badge">${esc(T("off.current"))}</span>`}</td></tr>`).join("");
+    const holds = (d.holdings || []).map((x) => `<tr data-uid="${esc(x.uid)}"><td>${esc(x.entity_name)}</td><td class="r">${pct(x.share_pct)}</td><td>${esc(x.since || "")}</td></tr>`).join("");
+    view.innerHTML = `
+      <div class="card"><div class="card-head"><div><h3>${esc(p.name_zh || p.name_en)}</h3><div class="sub">${esc(p.name_en || "")} · ${esc(p.country_code || "")} · ${esc(p.birth_year || "")}</div></div>
+        <a class="link" href="#/companies">${esc(T("common.back"))}</a></div>
+        <div style="padding:10px 18px 16px"><dl class="kv"><dt>${esc(T("person.bio"))}</dt><dd>${esc(p.bio || "—")}</dd><dt>ID</dt><dd>${esc(p.person_uid)}</dd></dl></div></div>
+      <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("person.positions"))} · ${(d.positions || []).length}</h3></div></div>
+        <table class="tbl"><thead><tr><th>${esc(T("companies.company"))}</th><th>${esc(T("off.role"))}</th><th>${esc(T("off.since"))}</th><th>${esc(T("off.until"))}</th></tr></thead><tbody>${rows || `<tr><td colspan="4"><div class="empty">—</div></td></tr>`}</tbody></table></div>
+      <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("person.holdings"))} · ${(d.holdings || []).length}</h3></div></div>
+        <table class="tbl"><thead><tr><th>${esc(T("companies.company"))}</th><th class="r">${esc(T("sh.pct"))}</th><th>${esc(T("sh.since"))}</th></tr></thead><tbody>${holds || `<tr><td colspan="3"><div class="empty">—</div></td></tr>`}</tbody></table></div>`;
+    view.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
+  }
+
+function relLabel(r) {
+    const map = { parent: "grp.parent", subsidiary: "grp.subsidiary", affiliate: "grp.affiliate" };
+    return map[r] ? T(map[r]) : r;
+  }
+
+  async function renderGroup(view, gid) {
+    view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.loading"))}</div></div>`;
+    let d;
+    try { d = await get("/groups/" + encodeURIComponent(gid)); } catch (e) {
+      view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.not_found"))}</div></div>`;
+      return;
+    }
+    const g = d.group || {};
+    const rows = (d.members || []).map((m) => `<tr data-uid="${esc(m.member_uid)}"><td>${esc(m.entity_name)}</td><td>${esc(m.country_code || "")}</td><td>${esc(m.industry || "")}</td><td>${esc(relLabel(m.relation))}</td><td class="r">${pct(m.share_pct)}</td><td class="r">${money(m.capital_usd)}</td></tr>`).join("");
+    view.innerHTML = `
+      <div class="card"><div class="card-head"><div><h3>${esc(g.group_name)}</h3><div class="sub">${esc(T("grp.sub", { n: g.member_count || 0, cap: money(g.total_capital_usd) }))} · ${esc(T("grp.trade", { v: money(g.total_trade_usd) }))}</div></div>
+        <a class="link" href="#/companies">${esc(T("common.back"))}</a></div></div>
+      <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("grp.members"))} · ${(d.members || []).length}</h3></div></div>
+        <table class="tbl"><thead><tr><th>${esc(T("companies.company"))}</th><th>${esc(T("companies.country"))}</th><th>${esc(T("companies.industry"))}</th><th>${esc(T("grp.relation"))}</th><th class="r">${esc(T("sh.pct"))}</th><th class="r">${esc(T("sh.capital"))}</th></tr></thead><tbody>${rows || `<tr><td colspan="6"><div class="empty">—</div></td></tr>`}</tbody></table></div>`;
+    view.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
+  }
 
   async function renderCoverage(view) {
     view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.loading"))}</div></div>`;
