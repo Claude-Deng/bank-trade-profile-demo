@@ -166,7 +166,9 @@ def test_peers_follow_company_country():
 def test_exact_product_not_faked():
     out = _peer_of("vn-core-01")
     p = out["products"][0]
-    assert p["levels"]["exact_product"] == 0
+    lv = p["levels"]
+    assert lv.get("exact_product", 0) == 0
+    assert lv.get("exact_product_status") == "unavailable"
     assert peer_intel.EXACT_PRODUCT_AVAILABLE is False
     assert p["levels"]["hs6"] > 0
 

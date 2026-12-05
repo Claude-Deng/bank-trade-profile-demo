@@ -132,15 +132,14 @@ def _origins(market, hs6, month, total, vn):
     rest = max(total - vn, 0.0)
     weights = [1.0 + (_h(market, hs6, month, "w", c) % 100) / 100.0 for c in picks]
     wsum = sum(weights) or 1.0
-    rows = [(market, hs6, month, "VN", round(vn, 2), PROVENANCE)]
-    acc = 0.0
-    for i, c in enumerate(picks):
-        if i == len(picks) - 1:
-            val = round(rest - acc, 2)
-        else:
-            val = round(rest * weights[i] / wsum, 2)
-            acc += val
-        rows.append((market, hs6, month, c, max(val, 0.0), PROVENANCE))
+    rows = [(market, hs6, month, "VN", round(max(vn, 0.0), 2), PROVENANCE)]
+    vals = [round(rest * w / wsum, 2) for w in weights]
+    diff = round(rest - sum(vals), 2)
+    vals[-1] = max(round(vals[-1] + diff, 2), 0.0)
+    if sum(vals) > rest:
+        vals[-1] = max(round(rest - sum(vals[:-1]), 2), 0.0)
+    for c, val in zip(picks, vals):
+        rows.append((market, hs6, month, c, val, PROVENANCE))
     return rows
 
 

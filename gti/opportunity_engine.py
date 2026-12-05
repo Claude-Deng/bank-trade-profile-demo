@@ -40,7 +40,7 @@ def _co(conn, uid):
 
 def _window(conn, months):
     _ensure_row(conn)
-    return peer_intel._window_start(conn, months)
+    return peer_intel.window(conn, months)["start_month"]
 
 
 def _market_demand(conn, market, hs_list, start):

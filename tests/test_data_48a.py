@@ -39,8 +39,8 @@ class MatrixTest(unittest.TestCase):
         )[0][0]
         hs = self.q("SELECT COUNT(DISTINCT hs6) FROM market_import_stats WHERE scenario_id=?", (SCEN,))[0][0]
         months = self.q("SELECT COUNT(DISTINCT period) FROM market_import_stats WHERE scenario_id=?", (SCEN,))[0][0]
-        self.assertEqual(combos, 8 * 26 * 18)
-        self.assertEqual((hs, months), (26, 18))
+        self.assertEqual(combos, 8 * 26 * 24)
+        self.assertEqual((hs, months), (26, 24))
 
     def test_02_origins_sum_equals_total(self):
         rows = self.q(

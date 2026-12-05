@@ -353,6 +353,21 @@ def opportunities_v2(uid: str, months: int = 18):
     return data
 
 
+@router.get("/intelligence/{uid}")
+def intelligence(uid: str, months: int = Query(18, ge=6, le=36), country: str | None = None):
+    from gti.engines import engine
+    conn = db.connect()
+    try:
+        data = engine.build(conn, uid, months=months)
+    finally:
+        conn.close()
+    if not data:
+        raise HTTPException(status_code=404, detail="entity not found")
+    if country:
+        data["context"]["reporting_country"] = country.upper()
+    return data
+
+
 @router.get("/entities/{uid}/advisor")
 def advisor_report(uid: str, task: str = "company_report", months: int = 18, question: str = ""):
     conn = db.connect()
