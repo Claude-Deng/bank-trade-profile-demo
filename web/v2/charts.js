@@ -225,7 +225,7 @@ function map(host, rows, opts = {}) {
       cx: x, cy: y, r: Math.max(3.2, rad), class: "dot-ping",
       style: "animation-delay:" + (idx * 0.35).toFixed(2) + "s",
     }));
-    const dot = el("circle", { cx: x, cy: y, r: rad, class: "dot" + (sel === r.code ? " on" : "") });
+    const dot = el("circle", { cx: x, cy: y, r: rad, class: "dot" + (sel === r.code ? " on" : ""), "data-code": r.code });
     dot.style.cursor = "pointer";
     dot.addEventListener("click", () => { if (opts.onSelect) opts.onSelect(r.code); });
     const tt = document.createElementNS("http://www.w3.org/2000/svg", "title");

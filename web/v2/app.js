@@ -240,7 +240,10 @@
   function countUp() {
     const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     document.querySelectorAll("#band-kpis .bk-val").forEach((el) => {
-      const target = parseFloat(el.dataset.n || "0");
+      if (el.dataset.anim !== "1") return;
+      const raw = el.dataset.n;
+      if (raw == null || raw === "" || raw === "undefined") return;
+      const target = parseFloat(raw);
       if (!isFinite(target) || reduce) return;
       const fmt = el.dataset.f || "int";
       const dur = 850;
@@ -264,11 +267,20 @@
                 "&sort=trade&limit=6";
       const res = await get(q);
       if (!res.items || !res.items.length) {
+        if (state.dashMarket === code) {
+          const kb0 = document.querySelectorAll("#band-kpis .bk-val");
+          if (kb0 && kb0.length === 4) { kb0[3].textContent = "0"; kb0[3].dataset.n = "0"; kb0[3].dataset.anim = "0"; }
+        }
         host.innerHTML = `<div class="empty">${esc(T("dash.market.empty"))}</div>`;
         return;
       }
+      if (state.dashMarket !== code) return;
       const kb = document.querySelectorAll("#band-kpis .bk-val");
-      if (kb && kb.length === 4) kb[3].textContent = num(res.total);
+      if (kb && kb.length === 4) {
+        kb[3].textContent = num(res.total);
+        kb[3].dataset.n = String(res.total);
+        kb[3].dataset.anim = "0";
+      }
       host.innerHTML = `<div class="mk-list">${res.items.map((r) => `
         <button class="mk-item" data-uid="${esc(r.uid)}">
           <span class="mk-nm">${esc(r.entity_name)}<span class="mk-en">${esc(r.english_name || "")}</span></span>
@@ -330,10 +342,12 @@
     state._lastDash = d;
     const market = state.dashMarket && d.by_country.some((x) => x.code === state.dashMarket) ? state.dashMarket : null;
     state.dashMarket = market;
+    const mrow = market ? d.by_country.find((x) => x.code === market) : null;
+    const mname = mrow ? label(mrow) : market;
     const sn = $("#scope-note");
     if (sn) {
       sn.textContent = market
-        ? T("dash.market.view", { c: market, s: T(state.scope === "GLOBAL" ? "dash.scope.global" : "dash.scope.vn") })
+        ? T("dash.market.view", { c: mname, s: T(state.scope === "GLOBAL" ? "dash.scope.global" : "dash.scope.vn") })
         : T("dash.scope.note", { n: num(d.global_totals.entities) });
       sn.classList.toggle("on-market", !!market);
     }
@@ -353,18 +367,17 @@
     ];
     const money0 = (v) => "$" + (v / 1e9).toFixed(2) + "B";
 
-    const mrow = market ? d.by_country.find((x) => x.code === market) : null;
     const kpis2 = mrow ? [
-      { k: T("dash.market.kpi.value", { c: market }), v: money(mrow.usd), s: T("dash.market.kpi.value.sub") },
-      { k: T("dash.market.kpi.share"), v: pct(mrow.share_pct), s: T("dash.market.kpi.share.sub") },
-      { k: T("dash.market.kpi.records"), v: num(mrow.records), s: T("dash.market.kpi.records.sub") },
-      { k: T("dash.market.kpi.companies"), v: "...", s: T("dash.market.kpi.companies.sub", { c: market }) },
-    ] : kpis;
+      { k: T("dash.market.kpi.value", { c: mname }), v: money(mrow.usd), s: T("dash.market.kpi.value.sub"), anim: 0 },
+      { k: T("dash.market.kpi.share"), v: pct(mrow.share_pct), s: T("dash.market.kpi.share.sub"), anim: 0 },
+      { k: T("dash.market.kpi.records"), v: num(mrow.records), s: T("dash.market.kpi.records.sub"), anim: 0 },
+      { k: T("dash.market.kpi.companies"), v: "…", s: T("dash.market.kpi.companies.sub", { c: mname }), anim: 0 },
+    ] : kpis.map((x) => ({ ...x, anim: 1 }));
     $("#band-kpis").innerHTML = kpis2.map((x) => `
         <div class="bk"><div class="bk-lab">${esc(x.k)}</div>
-          <div class="bk-val" data-n="${x.n}" data-f="${x.f}">${esc(x.v)}</div>
+          <div class="bk-val" data-anim="${x.anim ? 1 : 0}" data-n="${x.n == null ? "" : x.n}" data-f="${x.f || "int"}">${esc(x.v)}</div>
           <div class="bk-note">${esc(x.s)}</div></div>`).join("");
-    countUp();
+    if (!market) countUp();
 
     $("#dash-body").innerHTML = `
       <div class="grid g2" style="margin-bottom:14px">
@@ -387,7 +400,7 @@
         <div class="card">
           <div class="card-head"><div><h3>${esc(T("dash.partners"))}</h3>
             <div class="sub">${esc(T("dash.partners.sub"))}</div></div>
-            ${market ? `<button class="chip-btn" id="market-clear">${esc(T("dash.market.clear", { c: market }))} ✕</button>` : ""}</div>
+            ${market ? `<button class="chip-btn" id="market-clear">${esc(T("dash.market.clear", { c: mname }))} ✕</button>` : ""}</div>
           <table><thead><tr>
             <th>${esc(T("common.country"))}</th><th class="num">${esc(T("common.value"))}</th>
             <th class="num">${esc(T("common.share"))}</th><th class="num">${esc(T("common.records"))}</th>
@@ -406,9 +419,9 @@
         </div>
       </div>
       ${market ? `<div class="card" style="margin-bottom:14px" id="market-card">
-        <div class="card-head"><div><h3>${esc(T("dash.market.entities", { c: market }))}</h3>
+        <div class="card-head"><div><h3>${esc(T("dash.market.entities", { c: mname }))}</h3>
           <div class="sub">${esc(T("dash.market.entities.sub"))}</div></div>
-          <button class="chip-btn" id="market-clear2">${esc(T("dash.market.clear", { c: market }))} ✕</button></div>
+          <button class="chip-btn" id="market-clear2">${esc(T("dash.market.clear", { c: mname }))} ✕</button></div>
         <div id="market-list"><div class="empty">${esc(T("common.loading"))}</div></div>
       </div>` : ""}
       <div class="card" style="margin-bottom:14px">
