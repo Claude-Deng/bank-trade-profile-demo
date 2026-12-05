@@ -1,6 +1,7 @@
 /* GTI Demo 1.0 — dictionary. English is the demo default. */
 window.I18N = {
   en: {
+    "off.role.legal_rep": "Legal representative",
     "reg.change": "Change record",
     "opp.open": "Open full analysis",
     "dx.intro": "Company profile",
@@ -664,6 +665,7 @@ window.I18N = {
     "action.supplier_substitution": "Quote {n} potential alternative suppliers and compare landed cost before switching.",
     "gap.supplier_terms": "No price, lead time or contract terms for either supplier.",},
   vi: {
+    "off.role.legal_rep": "Người đại diện pháp luật",
     "reg.change": "Bản ghi thay đổi",
     "opp.open": "Mở phân tích đầy đủ",
     "dx.intro": "Giới thiệu doanh nghiệp",
@@ -1327,6 +1329,7 @@ window.I18N = {
     "action.supplier_substitution": "Lấy báo giá {n} nhà cung cấp thay thế và so sánh chi phí đến nơi trước khi chuyển.",
     "gap.supplier_terms": "Không có giá, thời gian giao hay điều khoản hợp đồng của cả hai bên.",},
   zh: {
+    "off.role.legal_rep": "法定代表人",
     "reg.change": "工商变更",
     "opp.open": "打开完整分析",
     "dx.intro": "企业简介",

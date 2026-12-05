@@ -1218,7 +1218,7 @@ async function renderCompany(view, uid, __seqGuard) {
       return;
     }
     const p = d.person || {};
-    const rows = (d.positions || []).map((x) => `<tr data-uid="${esc(x.uid)}"><td>${esc(x.entity_name)}</td><td><span class="badge">${esc(roleLabel(x.role))}</span></td><td>${esc(x.since || "")}</td><td>${x.until ? esc(x.until) : `<span class="badge">${esc(T("off.current"))}</span>`}</td></tr>`).join("");
+    const rows = (d.positions || []).map((x) => `<tr data-uid="${esc(x.uid)}"><td>${esc(x.entity_name)}</td><td><span class="badge">${esc(T("off.role." + x.role, {}) || x.role || "—")}</span></td><td>${esc(x.since || "")}</td><td>${x.until ? esc(x.until) : `<span class="badge">${esc(T("off.current"))}</span>`}</td></tr>`).join("");
     const holds = (d.holdings || []).map((x) => `<tr data-uid="${esc(x.uid)}"><td>${esc(x.entity_name)}</td><td class="r">${pct(x.share_pct)}</td><td>${esc(x.since || "")}</td></tr>`).join("");
     view.innerHTML = `
       <div class="card"><div class="card-head"><div><h3>${esc(p.name_zh || p.name_en)}</h3><div class="sub">${esc(p.name_en || "")} · ${esc(p.country_code || "")} · ${esc(p.birth_year || "")}</div></div>
