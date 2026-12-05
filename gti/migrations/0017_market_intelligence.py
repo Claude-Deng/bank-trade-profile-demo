@@ -149,6 +149,8 @@ def _products(conn):
 
 def _market_stats(conn, months):
     conn.execute("DELETE FROM market_import_stats WHERE scenario_id=?", (SCENARIO,))
+    if not months:
+        return {"rows": 0}
     made = 0
     for market in MARKETS:
         rows = conn.execute(

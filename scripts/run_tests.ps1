@@ -24,7 +24,8 @@ $pytestSuites = @(
     "tests/test_provenance_431.py",
     "tests/test_provenance_432.py",
     "tests/test_data_integrity_433.py",
-    "tests/test_relations.py"
+    "tests/test_relations.py",
+  "tests/test_market_intel_47.py"
 )
 
 $failed = @()
