@@ -747,6 +747,12 @@
       T("prov.name", { value: T("prov.name." + nameStatus) }),
     ].join(" · ");
     $("#eprods").closest(".card").appendChild(provRow);
+
+    let ev = { total: 0, counts: {}, items: [] };
+    try { ev = await get("/entities/" + encodeURIComponent(uid) + "/events?limit=120"); } catch (err) { /* no events */ }
+    if (window.mountEntityTabs) {
+      window.mountEntityTabs(view, { e: e, rel: rel, ev: ev, uid: uid, t: T });
+    }
   }
 
   /* ---------------- network ---------------- */

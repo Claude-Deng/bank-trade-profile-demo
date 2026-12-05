@@ -370,6 +370,19 @@ def intelligence(uid: str, months: int = Query(18), country: str | None = None):
     return data
 
 
+@router.get("/entities/{uid}/events")
+def entity_events(uid: str, category: str | None = None, year: str | None = None, limit: int = 200):
+    from gti import corporate
+    conn = db.connect()
+    try:
+        data = corporate.events(conn, uid, category=category, year=year, limit=min(limit, 500))
+    finally:
+        conn.close()
+    if not data.get("found"):
+        raise HTTPException(status_code=404, detail="entity not found")
+    return data
+
+
 @router.get("/entities/{uid}/advisor")
 def advisor_report(uid: str, task: str = "company_report", months: int = 18, question: str = ""):
     conn = db.connect()

@@ -5,6 +5,8 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $env:PYTHONPATH = $root
 $env:GPU = "0"
+$env:PYTHONIOENCODING = "utf-8"
+$env:PYTHONUTF8 = "1"
 $env:GTI_DB = if ($env:GTI_DB) { $env:GTI_DB } else { Join-Path $root "demo.db" }
 
 $scriptSuites = @(
