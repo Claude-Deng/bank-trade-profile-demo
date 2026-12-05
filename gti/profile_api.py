@@ -209,17 +209,37 @@ def group(group_id: str):
         if not head:
             raise HTTPException(status_code=404, detail={"error": "not_found", "group_id": group_id})
         members = [dict(r) for r in con.execute(
-            "SELECT m.member_uid, m.relation, m.share_pct, e.entity_name, e.display_name_en, e.country_code, e.industry, r.capital_usd "
-            "FROM group_members m LEFT JOIN entities e ON e.uid=m.member_uid LEFT JOIN entity_registration r ON r.entity_id=e.entity_id "
+            "SELECT m.member_uid, m.relation, m.share_pct, e.entity_name, e.display_name_en, e.country_code, e.industry, r.capital_usd, "
+            "COALESCE(i.label_en, e.industry) AS industry_en "
+            "FROM group_members m LEFT JOIN entities e ON e.uid=m.member_uid "
+            "LEFT JOIN entity_registration r ON r.entity_id=e.entity_id "
+            "LEFT JOIN industries i ON i.industry=e.industry AND i.country_code=e.country_code "
             "WHERE m.group_id=? ORDER BY m.share_pct DESC", (group_id,)).fetchall()]
         trade = con.execute(
             "SELECT COALESCE(SUM(t.amount_usd),0) FROM trade_records t JOIN entities e ON e.entity_id=t.entity_id "
             "WHERE e.uid IN (SELECT member_uid FROM group_members WHERE group_id=?) AND t.transit_flag=0 AND t.amount_usd>0",
             (group_id,)).fetchone()[0]
+        risk = {r["entity_id"]: r["n"] for r in con.execute(
+            "SELECT entity_id, COUNT(*) n FROM entity_events WHERE category IN ('judicial','admin') "
+            "AND entity_id IN (SELECT e.entity_id FROM entities e JOIN group_members m ON m.member_uid=e.uid WHERE m.group_id=?) "
+            "GROUP BY entity_id", (group_id,)).fetchall()}
+        per_member = {r["entity_id"]: r["usd"] for r in con.execute(
+            "SELECT t.entity_id, SUM(t.amount_usd) usd FROM trade_records t JOIN entities e ON e.entity_id=t.entity_id "
+            "WHERE e.uid IN (SELECT member_uid FROM group_members WHERE group_id=?) AND t.transit_flag=0 AND t.amount_usd>0 "
+            "GROUP BY t.entity_id", (group_id,)).fetchall()}
+        countries = sorted({m.get("country_code") for m in members if m.get("country_code")})
+        for m in members:
+            row = con.execute("SELECT entity_id FROM entities WHERE uid=?", (m["member_uid"],)).fetchone()
+            eid = row["entity_id"] if row else None
+            m["trade_usd"] = round(per_member.get(eid, 0) or 0, 2)
+            m["risk_events"] = int(risk.get(eid, 0))
+        group_risk = sum(m["risk_events"] for m in members)
         return {"group": {"group_id": group_id, "group_name": head["group_name"], "member_count": len(members),
                           "total_capital_usd": round(sum((m.get("capital_usd") or 0) for m in members), 2),
-                          "total_trade_usd": round(trade or 0, 2)},
-                "members": members, "counts": {"members": len(members)},
+                          "total_trade_usd": round(trade or 0, 2),
+                          "countries": countries, "risk_events": group_risk},
+                "members": members,
+                "counts": {"members": len(members), "risk_events": group_risk, "countries": len(countries)},
                 "sources": [{"source_id": "src_syn", "provenance": "synthetic_generated", "as_of": "2025-12-31"}]}
     finally:
         con.close()

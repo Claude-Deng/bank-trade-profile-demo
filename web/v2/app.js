@@ -1177,12 +1177,16 @@ function relLabel(r) {
       return;
     }
     const g = d.group || {};
-    const rows = (d.members || []).map((m) => `<tr data-uid="${esc(m.member_uid)}"><td>${esc(m.entity_name)}</td><td>${esc(m.country_code || "")}</td><td>${esc(m.industry || "")}</td><td>${esc(relLabel(m.relation))}</td><td class="r">${pct(m.share_pct)}</td><td class="r">${money(m.capital_usd)}</td></tr>`).join("");
+    const rows = (d.members || []).map((m) => `<tr data-uid="${esc(m.member_uid)}"><td class="name">${esc(m.entity_name)}<span class="sub">${esc(m.display_name_en || "")}</span></td><td>${esc(m.country_code || "")}</td><td>${esc(state.lang === "en" ? (m.industry_en || m.industry || "") : (m.industry || ""))}</td><td>${esc(relLabel(m.relation))}</td><td class="r">${pct(m.share_pct)}</td><td class="r">${money(m.trade_usd)}</td><td class="r">${m.risk_events ? `<span class="badge warn">${m.risk_events}</span>` : "—"}</td></tr>`).join("");
     view.innerHTML = `
-      <div class="card"><div class="card-head"><div><h3>${esc(g.group_name)}</h3><div class="sub">${esc(T("grp.sub", { n: g.member_count || 0, cap: money(g.total_capital_usd) }))} · ${esc(T("grp.trade", { v: money(g.total_trade_usd) }))}</div></div>
-        <a class="link" href="#/companies">${esc(T("common.back"))}</a></div></div>
+      <div class="card"><div class="card-head"><div><h3>${esc(g.group_name)}</h3><div class="sub">${esc(T("grp.sub", { n: g.member_count || 0, cap: money(g.total_capital_usd) }))}</div></div>
+        <a class="link" href="#/companies">${esc(T("common.back"))}</a></div>
+        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px">
+          ${[[T("grp.kpi.members"), g.member_count || 0], [T("grp.kpi.trade"), money(g.total_trade_usd)], [T("grp.kpi.risk"), g.risk_events || 0], [T("grp.kpi.countries"), (g.countries || []).length]]
+            .map(([k, v]) => `<div style="background:#fff;border:1px solid #E3EAF0;border-radius:10px;padding:12px 14px"><div style="font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#6B7C8C">${esc(k)}</div><div style="font-size:22px;font-weight:700;color:#102A43;margin-top:4px">${esc(String(v))}</div></div>`).join("")}
+        </div></div>
       <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("grp.members"))} · ${(d.members || []).length}</h3></div></div>
-        <table class="tbl"><thead><tr><th>${esc(T("companies.company"))}</th><th>${esc(T("companies.country"))}</th><th>${esc(T("companies.industry"))}</th><th>${esc(T("grp.relation"))}</th><th class="r">${esc(T("sh.pct"))}</th><th class="r">${esc(T("sh.capital"))}</th></tr></thead><tbody>${rows || `<tr><td colspan="6"><div class="empty">—</div></td></tr>`}</tbody></table></div>`;
+        <table class="tbl"><thead><tr><th>${esc(T("companies.company"))}</th><th>${esc(T("companies.country"))}</th><th>${esc(T("companies.industry"))}</th><th>${esc(T("grp.relation"))}</th><th class="r">${esc(T("sh.pct"))}</th><th class="r">${esc(T("grp.trade_col"))}</th><th class="r">${esc(T("grp.risk_col"))}</th></tr></thead><tbody>${rows || `<tr><td colspan="7"><div class="empty">—</div></td></tr>`}</tbody></table></div>`;
     view.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
   }
 

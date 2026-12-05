@@ -1,6 +1,12 @@
 /* GTI Demo 1.0 — dictionary. English is the demo default. */
 window.I18N = {
   en: {
+    "grp.trade_col": "Trade",
+    "grp.risk_col": "Risk",
+    "grp.kpi.members": "Members",
+    "grp.kpi.trade": "Group trade",
+    "grp.kpi.risk": "Risk events",
+    "grp.kpi.countries": "Countries",
     "rs.title": "Cross signals",
     "rs.sub": "Risk events crossed with trade behaviour",
     "rs.col.code": "Signal",
@@ -581,6 +587,12 @@ window.I18N = {
     "action.supplier_substitution": "Quote {n} potential alternative suppliers and compare landed cost before switching.",
     "gap.supplier_terms": "No price, lead time or contract terms for either supplier.",},
   vi: {
+    "grp.trade_col": "Thương mại",
+    "grp.risk_col": "Rủi ro",
+    "grp.kpi.members": "Thành viên",
+    "grp.kpi.trade": "Thương mại tập đoàn",
+    "grp.kpi.risk": "Sự kiện rủi ro",
+    "grp.kpi.countries": "Quốc gia",
     "rs.title": "Tín hiệu chéo",
     "rs.sub": "Sự kiện rủi ro kết hợp hành vi thương mại",
     "rs.col.code": "Tín hiệu",
@@ -1161,6 +1173,12 @@ window.I18N = {
     "action.supplier_substitution": "Lấy báo giá {n} nhà cung cấp thay thế và so sánh chi phí đến nơi trước khi chuyển.",
     "gap.supplier_terms": "Không có giá, thời gian giao hay điều khoản hợp đồng của cả hai bên.",},
   zh: {
+    "grp.trade_col": "贸易额",
+    "grp.risk_col": "风险事件",
+    "grp.kpi.members": "成员企业",
+    "grp.kpi.trade": "集团贸易额",
+    "grp.kpi.risk": "风险事件",
+    "grp.kpi.countries": "覆盖国家",
     "rs.title": "交叉信号",
     "rs.sub": "风险事件与贸易行为交叉",
     "rs.col.code": "信号",
