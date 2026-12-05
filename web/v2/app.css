@@ -323,14 +323,16 @@ td .sub{display:block;font-size:11px;color:#93A5B7;margin-top:2px}
 .donut-legend span{color:#5A7288;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .donut-legend b{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:650}
 
-.map{width:100%;height:auto}
-.map-bg{fill:#F7FAFC}
-.grat{stroke:#E6EEF5;stroke-width:.7}
-.land{fill:#DFE9F2;stroke:#fff;stroke-width:.6}
-.bubble{fill:#1675B9;fill-opacity:.72;stroke:#fff;stroke-width:1.2}
-.bubble-halo{fill:#1675B9;fill-opacity:.10;stroke:none}
-.bubble-hit{fill:transparent;cursor:pointer}
-.map-label{fill:#31536F;font-size:9.5px;font-weight:650}
+.map{width:100%;height:auto;display:block}
+.map-bg{fill:#FBFDFF}
+.grat-layer line{stroke:#E8F0F7;stroke-width:.6}
+.land-layer path{fill:#1C3F60;fill-opacity:.92;stroke:#FBFDFF;stroke-width:.5;stroke-linejoin:round}
+.arc{fill:none;stroke:#F2914F;stroke-linecap:round}
+.dot{fill:#7FE0D6;stroke:#12324E;stroke-width:.9}
+.dot-halo{fill:#7FE0D6;fill-opacity:.16}
+.origin-dot{fill:#E07A3F;stroke:#fff;stroke-width:1.4}
+.origin-halo{fill:#E07A3F;fill-opacity:.18}
+.map-label{fill:#FFFFFF;font-size:9.5px;font-weight:700;paint-order:stroke;stroke:#12324E;stroke-width:2.4px;stroke-linejoin:round;letter-spacing:.03em}
 
 /* --------------------------- company intelligence --------------------- */
 .identity{display:flex;gap:20px;align-items:flex-start;padding:21px 22px;background:#fff}
@@ -502,3 +504,75 @@ td .sub{display:block;font-size:11px;color:#93A5B7;margin-top:2px}
   .hero{background:#fff;color:#000;border:1px solid #DDD}
   .hero h2,.hero p{color:#000}
 }
+
+/* ===== Visual 3.0 — intel band, real map, editorial tables ===== */
+.intel-band{position:relative;overflow:hidden;border-radius:14px;margin-bottom:18px;
+  background:linear-gradient(104deg,#0D2438 0%,#113A5A 52%,#15496E 100%);
+  color:#E8F2FA;box-shadow:0 12px 32px rgba(9,32,52,.20)}
+.band-glow{position:absolute;right:-140px;top:-180px;width:560px;height:560px;border-radius:50%;
+  background:radial-gradient(circle,rgba(20,166,160,.30),rgba(20,166,160,0) 62%);pointer-events:none}
+.band-in{position:relative;padding:30px 32px 0}
+.band-head .eyebrow{font-size:10.5px;letter-spacing:.16em;color:#7FB6D6;font-weight:700}
+.band-head h1{font-size:34px;font-weight:700;color:#fff;letter-spacing:-.035em;margin:8px 0 8px;line-height:1.12}
+.band-head p{font-size:13.5px;color:#B7CFE2;max-width:680px;margin:0}
+.band-search{display:flex;gap:9px;max-width:780px;margin-top:20px}
+.band-search input{flex:1;height:46px;border-radius:9px;border:1px solid rgba(200,230,248,.22);
+  background:rgba(255,255,255,.09);color:#fff;padding:0 16px;font-size:14px;outline:none}
+.band-search input::placeholder{color:#9DBBD2}
+.band-search input:focus{border-color:#8AC8E7;box-shadow:0 0 0 3px rgba(120,196,232,.14)}
+.band-search button{height:46px;padding:0 24px;border:0;border-radius:9px;background:#fff;color:#123955;
+  font-weight:700;font-size:13.5px;cursor:pointer}
+.band-search button:hover{background:#EAF4FB}
+.band-hint{font-size:11.5px;color:#8FB0C8;margin-top:10px}
+.band-scope{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.scope-btn{height:32px;padding:0 15px;border-radius:999px;border:1px solid rgba(255,255,255,.22);
+  background:transparent;color:#D5E6F2;font-size:12px;font-weight:600;cursor:pointer}
+.scope-btn:hover{background:rgba(255,255,255,.10)}
+.scope-btn.on{background:#fff;color:#0F3450;border-color:#fff}
+.band-note{font-size:11px;color:#8FB0C8}
+.band-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:26px;
+  border-top:1px solid rgba(255,255,255,.13)}
+.bk{padding:18px 22px 22px;border-left:1px solid rgba(255,255,255,.13)}
+.bk:first-child{border-left:0;padding-left:0}
+.bk-lab{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:#8FB0C8;font-weight:700}
+.bk-val{font-size:33px;font-weight:700;color:#fff;letter-spacing:-.035em;margin-top:8px;
+  font-variant-numeric:tabular-nums;line-height:1.1}
+.bk-note{font-size:11.5px;color:#9FBCD2;margin-top:5px;line-height:1.4}
+.bk-skel{height:10px;width:62%;border-radius:5px;background:rgba(255,255,255,.14);margin-top:16px}
+.bk-skel.tall{height:26px;width:48%;margin-top:10px}
+.page-head h1{font-size:30px;letter-spacing:-.035em}
+th{background:#102A43;color:#D8E6F2;border-bottom:0;font-size:10px;letter-spacing:.09em}
+thead tr:first-child th:first-child{border-radius:8px 0 0 0}
+thead tr:first-child th:last-child{border-radius:0 8px 0 0}
+tbody tr:nth-child(even) td{background:#FBFDFE}
+.card{box-shadow:none}
+@media(max-width:980px){
+  .band-in{padding:24px 20px 0}
+  .band-head h1{font-size:28px}
+  .band-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bk{padding:14px 0;border-left:0;border-top:1px solid rgba(255,255,255,.12)}
+  .bk:nth-child(even){padding-left:18px;border-left:1px solid rgba(255,255,255,.12)}
+}
+@media(max-width:680px){
+  .band-head h1{font-size:24px}
+  .band-search{flex-direction:column}
+  .band-search button{width:100%}
+  .band-kpis{grid-template-columns:1fr}
+  .bk:nth-child(even){padding-left:0;border-left:0}
+  .bk-val{font-size:26px}
+}
+
+/* ===== Company header band ===== */
+.card:has(> .identity){background:transparent;border:0;box-shadow:none;padding:0;margin-bottom:16px}
+.card:has(> .identity) > .identity{background:linear-gradient(102deg,#0D2438 0%,#123C5E 58%,#15496E 100%);
+  border-radius:13px;padding:26px 28px;box-shadow:0 12px 30px rgba(9,32,52,.18)}
+.card:has(> .identity) .identity h1{color:#fff;font-size:30px;letter-spacing:-.035em}
+.card:has(> .identity) .identity .en{color:#9FC0D8}
+.card:has(> .identity) .identity .meta{color:#BCD4E6}
+.card:has(> .identity) .identity .meta span{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.16);color:#DCEBF6}
+.card:has(> .identity) .identity .badge{background:rgba(255,255,255,.12);color:#E8F2FA;border-color:transparent}
+.card:has(> .identity) .identity .badge.warn{background:rgba(224,122,63,.20);color:#FFD9BE}
+.card:has(> .identity) .identity .btn{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.22);color:#EAF3FA}
+.card:has(> .identity) .identity .btn:hover{background:rgba(255,255,255,.18)}
+.card:has(> .identity) .identity .btn.primary{background:#fff;color:#123955;border-color:#fff}
+.card:has(> .identity) .identity .mono{color:#CFE3F2}

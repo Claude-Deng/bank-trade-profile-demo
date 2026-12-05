@@ -137,72 +137,102 @@
     host.appendChild(legend);
   }
 
-  /** Equirectangular corridor map: graticule + country bubbles. */
-  function map(host, rows, opts = {}) {
-    const w = host.clientWidth || 360, h = opts.height || 250;
-    host.innerHTML = "";
-    const svg = el("svg", { viewBox: `0 0 ${w} ${h}`, class: "map" });
-    const bg = el("rect", { x: 0, y: 0, width: w, height: h, class: "map-bg" });
-    svg.appendChild(bg);
-    for (let lon = -180; lon <= 180; lon += 30) {
-      const x = ((lon + 180) / 360) * w;
-      svg.appendChild(el("line", { x1: x, y1: 0, x2: x, y2: h, class: "grat" }));
-    }
-    for (let lat = -60; lat <= 60; lat += 30) {
-      const y = ((90 - lat) / 180) * h;
-      svg.appendChild(el("line", { x1: 0, y1: y, x2: w, y2: y, class: "grat" }));
-    }
-    // coarse continents, only to give the eye a frame (not a political map)
-    const shapes = [
-      [[-168, 65], [-95, 70], [-60, 48], [-80, 25], [-100, 18], [-125, 30], [-168, 55]],
-      [[-80, 10], [-50, 5], [-35, -8], [-55, -25], [-70, -18], [-80, -2]],
-      [[-10, 36], [30, 45], [45, 30], [35, 12], [10, 5], [-15, 12]],
-      [[40, 60], [120, 65], [145, 45], [130, 20], [105, 5], [75, 8], [50, 25], [40, 45]],
-      [[112, -12], [155, -10], [150, -38], [120, -34], [112, -20]],
-    ];
-    shapes.forEach((poly) => {
-      const pts = poly.map(([lon, lat]) =>
-        `${((lon + 180) / 360) * w},${((90 - lat) / 180) * h}`).join(" ");
-      svg.appendChild(el("polygon", { points: pts, class: "land" }));
-    });
+  /** Corridor map: real coastlines (baked) + origin arcs + partner dots. */
+function map(host, rows, opts = {}) {
+  const w = host.clientWidth || 560, h = opts.height || 300;
+  host.innerHTML = "";
+  const svg = el("svg", { viewBox: `0 0 ${w} ${h}`, class: "map", preserveAspectRatio: "xMidYMid meet" });
+  svg.appendChild(el("rect", { x: 0, y: 0, width: w, height: h, class: "map-bg" }));
 
-    const max = Math.max(...rows.map((r) => r.value || 0), 1);
-    const placed = [];
-    const labelTop = opts.labelTop == null ? rows.length : opts.labelTop;
-    rows.forEach((r, idx) => {
-      const pos = opts.positions && opts.positions[r.code];
-      if (!pos) return;
-      const x = ((pos[0] + 180) / 360) * w, y = ((90 - pos[1]) / 180) * h;
-      const rad = 4 + 16 * Math.sqrt((r.value || 0) / max);
-      svg.appendChild(el("circle", { cx: x, cy: y, r: rad + 3.5, class: "bubble-halo" }));
-      svg.appendChild(el("circle", { cx: x, cy: y, r: rad, class: "bubble" }));
-      if (idx < labelTop) {
-        const crowded = placed.some((p) => Math.abs(p[0] - x) < 30 && Math.abs(p[1] - y) < 22);
-        if (!crowded) {
-          placed.push([x, y]);
-          const t = el("text", { x: x, y: y - rad - 5, class: "map-label", "text-anchor": "middle" });
-          t.textContent = r.code;
-          svg.appendChild(t);
-        }
+  const LAT_TOP = 84, LAT_BOT = -58;
+  const proj = (lon, lat) => [((lon + 180) / 360) * w, ((LAT_TOP - lat) / (LAT_TOP - LAT_BOT)) * h];
+  const sx = w / 1000, sy = h / 500;
+
+  const world = window.GTI_WORLD;
+  if (world) {
+    const g = el("g", { class: "land-layer" });
+    world.split("|").forEach((poly) => {
+      const v = poly.split(",");
+      if (v.length < 6) return;
+      let d = "";
+      for (let i = 0; i + 1 < v.length; i += 2) {
+        const x = (parseFloat(v[i]) * sx).toFixed(1);
+        const y = (parseFloat(v[i + 1]) * sy).toFixed(1);
+        d += (i === 0 ? "M" : "L") + x + " " + y;
       }
-      const hit = el("circle", { cx: x, cy: y, r: Math.max(10, rad), class: "bubble-hit" });
-      const tip = document.createElement("div");
-      tip.className = "chart-tip";
-      hit.addEventListener("mouseenter", (ev) => {
-        tip.style.display = "block";
-        tip.innerHTML = `<b>${r.label}</b><div>${money(r.value)} · ${pct(r.share || 0)}</div>`;
-      });
-      hit.addEventListener("mousemove", (ev) => {
-        const box = host.getBoundingClientRect();
-        tip.style.left = Math.max(4, ev.clientX - box.left + 10) + "px";
-        tip.style.top = Math.max(4, ev.clientY - box.top - 34) + "px";
-      });
-      hit.addEventListener("mouseleave", () => { tip.style.display = "none"; });
-      svg.appendChild(hit);
-      host.appendChild(tip);
+      g.appendChild(el("path", { d: d + "Z", class: "land" }));
     });
-    host.appendChild(svg);
+    svg.appendChild(g);
   }
 
-  window.Charts = { flow, bars, donut, map, fmt, money, pct };
+  const grid = el("g", { class: "grat-layer" });
+  for (let lon = -150; lon <= 150; lon += 30) {
+    const x = proj(lon, 0)[0];
+    grid.appendChild(el("line", { x1: x, y1: 0, x2: x, y2: h }));
+  }
+  for (let lat = -60; lat <= 60; lat += 30) {
+    const y = proj(0, lat)[1];
+    grid.appendChild(el("line", { x1: 0, y1: y, x2: w, y2: y }));
+  }
+  svg.appendChild(grid);
+
+  const max = Math.max(...rows.map((r) => r.value || 0), 1);
+  const ORIGIN_XY = { VN: [106.0, 16.0], CN: [105.0, 35.0] };
+  const originPos = opts.originPos || (opts.origin && ORIGIN_XY[opts.origin]) || null;
+  const o = originPos ? proj(originPos[0], originPos[1]) : null;
+  const arcs = el("g", { class: "arc-layer" });
+  const dots = el("g", { class: "dot-layer" });
+  const labels = [];
+  const placed = [];
+
+  rows.forEach((r, idx) => {
+    const pos = opts.positions && opts.positions[r.code];
+    if (!pos) return;
+    const [x, y] = proj(pos[0], pos[1]);
+    const weight = (r.value || 0) / max;
+
+    if (o && r.code !== opts.origin) {
+      const dx = x - o[0], dy = y - o[1];
+      const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      const lift = Math.min(130, dist * 0.34);
+      const cx = (o[0] + x) / 2 - (dy / dist) * lift;
+      const cy = (o[1] + y) / 2 + (dx / dist) * lift;
+      arcs.appendChild(el("path", {
+        d: "M" + o[0].toFixed(1) + " " + o[1].toFixed(1) + "Q" + cx.toFixed(1) + " " + cy.toFixed(1) +
+           " " + x.toFixed(1) + " " + y.toFixed(1),
+        class: "arc",
+        "stroke-width": (1.0 + 2.4 * Math.sqrt(weight)).toFixed(2),
+        style: "opacity:" + (0.38 + 0.5 * Math.sqrt(weight)).toFixed(2),
+      }));
+    }
+
+    const rad = 2.2 + 7 * Math.sqrt(weight);
+    dots.appendChild(el("circle", { cx: x, cy: y, r: rad + 4.5, class: "dot-halo" }));
+    dots.appendChild(el("circle", { cx: x, cy: y, r: rad, class: "dot" }));
+
+    if (idx < (opts.labelTop == null ? 8 : opts.labelTop)) {
+      const crowded = placed.some((q) => Math.abs(q[0] - x) < 34 && Math.abs(q[1] - y) < 17);
+      if (!crowded) {
+        placed.push([x, y]);
+        labels.push({ x, y: y - rad - 7, code: r.code });
+      }
+    }
+  });
+
+  if (o) {
+    dots.appendChild(el("circle", { cx: o[0], cy: o[1], r: 9, class: "origin-halo" }));
+    dots.appendChild(el("circle", { cx: o[0], cy: o[1], r: 4, class: "origin-dot" }));
+  }
+
+  svg.appendChild(arcs);
+  svg.appendChild(dots);
+  labels.forEach((l) => {
+    const t = el("text", { x: l.x, y: l.y, class: "map-label", "text-anchor": "middle" });
+    t.textContent = l.code;
+    svg.appendChild(t);
+  });
+  host.appendChild(svg);
+}
+
+window.Charts = { flow, bars, donut, map, fmt, money, pct };
 })();

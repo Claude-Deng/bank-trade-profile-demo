@@ -230,26 +230,31 @@
   async function renderDashboard(view) {
     const d0 = state._lastDash || null;
     view.innerHTML = `
-      <div class="hero">
-        <h2>${esc(T("dash.title"))}</h2>
-        <p>${esc(T("dash.sub"))}</p>
-        <div class="row">
-          <input id="hero-q" data-i18n-ph="search.placeholder" placeholder="${esc(T("search.placeholder"))}">
-          <button id="hero-go">${esc(T("search.button"))}</button>
+      <section class="intel-band">
+        <div class="band-glow"></div>
+        <div class="band-in">
+          <div class="band-head">
+            <div class="eyebrow">${esc(T("band.eyebrow"))}</div>
+            <h1>${esc(T("dash.title"))}</h1>
+            <p>${esc(T("dash.sub"))}</p>
+            <div class="band-search">
+              <input id="hero-q" data-i18n-ph="search.placeholder" placeholder="${esc(T("search.placeholder"))}">
+              <button id="hero-go">${esc(T("search.button"))}</button>
+            </div>
+            <div class="band-hint">${esc(T("search.hint"))}</div>
+            <div class="band-scope" id="scope-row">
+              ${[["VN", "dash.scope.vn"], ["GLOBAL", "dash.scope.global"]].map(([k, key]) => `
+                <button class="scope-btn ${((state.scope || "VN") === k) ? "on" : ""}" data-scope="${k}">
+                  ${esc(T(key))}</button>`).join("")}
+              <span class="band-note" id="scope-note">${esc(T("dash.scope.loading"))}</span>
+            </div>
+          </div>
+          <div class="band-kpis" id="band-kpis">
+            ${[0, 1, 2, 3].map(() => `<div class="bk"><div class="bk-skel"></div><div class="bk-skel tall"></div></div>`).join("")}
+          </div>
         </div>
-        <p style="margin-top:10px;margin-bottom:0">${esc(T("search.hint"))}</p>
-        <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap" id="scope-row">
-          ${[["VN", "dash.scope.vn"], ["GLOBAL", "dash.scope.global"]].map(([k, key]) => `
-            <button class="btn ${((state.scope || "VN") === k) ? "dark" : "ghost"} scope-btn" data-scope="${k}">
-              ${esc(T(key))}</button>`).join("")}
-          <span class="badge mut" id="scope-note">${esc(T("dash.scope.loading"))}</span>
-        </div>
-      </div>
-      <div id="dash-body">
-        <div class="grid g4">
-          ${[0, 1, 2, 3].map(() => '<div class="card"><div class="kpi"><div class="skel" style="width:60%"></div><div class="skel" style="width:40%;margin-top:12px;height:26px"></div></div></div>').join("")}
-        </div>
-      </div>`;
+      </section>
+      <div id="dash-body"></div>`;
 
     $("#hero-go").addEventListener("click", () => {
       const q = $("#hero-q").value.trim();
@@ -259,7 +264,7 @@
     $("#hero-q").addEventListener("keydown", (ev) => { if (ev.key === "Enter") $("#hero-go").click(); });
 
     const scope = state.scope || "VN";
-    document.querySelectorAll(".scope-btn").forEach((b) => b.classList.toggle("dark", b.dataset.scope === scope));
+    document.querySelectorAll(".scope-btn").forEach((b) => b.classList.toggle("on", b.dataset.scope === scope));
     let d;
     try { d = await get("/dashboard?country=" + scope); } catch (err) {
       $("#dash-body").innerHTML = `<div class="card"><div class="empty">${esc(String(err.message || err))}</div></div>`;
@@ -284,12 +289,12 @@
     ];
     const money0 = (v) => "$" + (v / 1e9).toFixed(2) + "B";
 
+    $("#band-kpis").innerHTML = kpis.map((x) => `
+        <div class="bk"><div class="bk-lab">${esc(x.k)}</div>
+          <div class="bk-val">${esc(x.v)}</div>
+          <div class="bk-note">${esc(x.s)}</div></div>`).join("");
+
     $("#dash-body").innerHTML = `
-      <div class="grid g4" style="margin-bottom:14px">
-        ${kpis.map((x) => `<div class="card kpi"><div class="accent"></div>
-          <div class="lab">${esc(x.k)}</div><div class="val">${esc(x.v)}</div>
-          <div class="note">${esc(x.s)}</div></div>`).join("")}
-      </div>
       <div class="grid g2" style="margin-bottom:14px">
         <div class="card">
           <div class="card-head"><div><h3>${esc(T("dash.map"))}</h3>
@@ -363,7 +368,8 @@
     $$("#featured .card").forEach((c) => c.addEventListener("click", () => goEntity(c.getAttribute("data-uid"))));
 
     Charts.map($("#map"), d.by_country.slice(0, 10), {
-      positions: POS, height: 250, labelTop: 7,
+      positions: POS, height: 300, labelTop: 7,
+      origin: d.scope === "GLOBAL" ? null : (d.scope || "VN"),
     });
     const mapNote = document.createElement("div");
     mapNote.className = "note";
