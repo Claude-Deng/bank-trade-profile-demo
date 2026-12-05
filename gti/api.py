@@ -298,3 +298,68 @@ def v1_fx(base: str = "USD", quote: str = "VND"):
     if not data["rates"]:
         raise HTTPException(status_code=404, detail="no FX series for %s/%s" % (base, quote))
     return data
+
+# ---------------------------------------------------------------- 4.5 / 4.6 / 4.7
+from . import advisor as _advisor
+from . import opportunity_engine as _engine
+from . import peer_intel as _peers
+
+
+@router.get("/entities/{uid}/product-peers")
+def product_peers(uid: str, months: int = 18):
+    conn = db.connect()
+    try:
+        data = _peers.product_peers(conn, uid, months)
+    finally:
+        conn.close()
+    if not data:
+        raise HTTPException(status_code=404, detail="entity not found")
+    return data
+
+
+@router.get("/entities/{uid}/peer-markets")
+def peer_markets(uid: str, months: int = 18):
+    conn = db.connect()
+    try:
+        data = _peers.peer_markets(conn, uid, months)
+    finally:
+        conn.close()
+    if not data:
+        raise HTTPException(status_code=404, detail="entity not found")
+    return data
+
+
+@router.get("/entities/{uid}/market-whitespace")
+def market_whitespace(uid: str, months: int = 18):
+    conn = db.connect()
+    try:
+        data = _peers.whitespace(conn, uid, months)
+    finally:
+        conn.close()
+    if not data:
+        raise HTTPException(status_code=404, detail="entity not found")
+    return data
+
+
+@router.get("/entities/{uid}/opportunities-v2")
+def opportunities_v2(uid: str, months: int = 18):
+    conn = db.connect()
+    try:
+        data = _engine.discover(conn, uid, months)
+    finally:
+        conn.close()
+    if not data:
+        raise HTTPException(status_code=404, detail="entity not found")
+    return data
+
+
+@router.get("/entities/{uid}/advisor")
+def advisor_report(uid: str, task: str = "company_report", months: int = 18, question: str = ""):
+    conn = db.connect()
+    try:
+        data = _advisor.advise(conn, uid, task, months, question or None)
+    finally:
+        conn.close()
+    if not data:
+        raise HTTPException(status_code=404, detail="entity not found")
+    return data

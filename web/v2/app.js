@@ -717,6 +717,12 @@
     Charts.bars($("#eprods"), products.slice(0, 6), { percent: false });
     Charts.bars($("#emarkets"), partnerRows.slice(0, 7), { percent: false });
 
+    const mi = document.createElement("div");
+    mi.id = "market-intel";
+    mi.className = "stack";
+    view.appendChild(mi);
+    renderMarketIntel(uid);
+
     const prov = (e.provenance || rel.provenance || {});
     const synthShare = Number(prov.hs_synthetic_share_pct || 0);
     const note = $("#eprod-note");
@@ -1174,4 +1180,85 @@
   }
 
   boot();
+
+  async function renderMarketIntel(uid) {
+    const host = $("#market-intel");
+    if (!host) return;
+    host.innerHTML = `<div class="card"><div class="empty">${esc(T("common.loading"))}</div></div>`;
+    let peers, ws, opp, adv;
+    try {
+      const out = await Promise.all([
+        get(`/entities/${uid}/product-peers`),
+        get(`/entities/${uid}/market-whitespace`),
+        get(`/entities/${uid}/opportunities-v2`),
+        get(`/entities/${uid}/advisor?task=executive_brief`),
+      ]);
+      peers = out[0]; ws = out[1]; opp = out[2]; adv = out[3];
+    } catch (err) {
+      host.innerHTML = `<div class="card"><div class="empty">${esc(T("mi.error"))}</div></div>`;
+      return;
+    }
+    if (!(peers.products || []).length) {
+      host.innerHTML = `<div class="card"><div class="card-head"><div><h3>${esc(T("mi.title"))}</h3></div></div>
+        <div class="empty">${esc(T("mi.no_trade"))}</div></div>`;
+      return;
+    }
+    const prods = (peers.products || []).map((p) => `<tr>
+        <td class="mono">${esc(p.hs6)}</td>
+        <td class="num">${esc(money(p.own_usd))}</td>
+        <td class="num">${esc(num(p.levels.hs6))}</td>
+        <td class="num">${esc(num(p.levels.hs4))}</td>
+        <td class="num">${esc(num(p.levels.hs2))}</td>
+        <td class="num">${esc(num(p.levels.industry))}</td>
+      </tr>`).join("");
+    const wsRows = (ws.markets || []).slice(0, 5).map((m) => `<tr>
+        <td><b>${esc(m.market)}</b></td>
+        <td><span class="tag">${esc(T("mi.ev." + m.evidence))}</span></td>
+        <td class="num">${esc(num(m.peer_count))}</td>
+        <td class="num">${esc(money(m.peer_usd))}</td>
+        <td class="num">${m.demand_usd ? esc(money(m.demand_usd)) : "—"}</td>
+      </tr>`).join("");
+    const oppRows = (opp.opportunities || []).slice(0, 5).map((o) => `<tr>
+        <td>${esc(T("opp6.type." + o.opportunity_type))}</td>
+        <td>${esc(o.target_market || "—")}</td>
+        <td class="num">${esc(o.opportunity_score)}</td>
+        <td><span class="conf ${esc(o.confidence_band)}">${esc(o.confidence_band)}</span></td>
+        <td class="num">${o.estimated_value ? esc(money(o.estimated_value)) : "—"}</td>
+      </tr>`).join("");
+    const sections = (adv.sections || []).map((sec) => `<div class="layer">
+        <div class="lay-h">${esc(sec.key ? T("adv.sec." + sec.key) : sec.title)}</div>
+        <ul>${sec.lines.map((l) => `<li>${esc(l.indexOf(".") > 0 && l.indexOf(" ") < 0 ? T(l) : l)}</li>`).join("")}</ul>
+      </div>`).join("");
+    host.innerHTML = `
+      <div class="card">
+        <div class="card-head"><div><h3>${esc(T("mi.title"))}</h3>
+          <div class="sub">${esc(T("mi.sub"))}</div></div>
+          <span class="mute">${esc(T("mi.window", { n: peers.window_months }))}</span></div>
+        <div class="table-wrap"><table><thead><tr>
+          <th>HS6</th><th>${esc(T("mi.own"))}</th><th>${esc(T("mi.peer_hs6"))}</th><th>HS4</th><th>HS2</th><th>${esc(T("mi.industry"))}</th>
+        </tr></thead><tbody>${prods}</tbody></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>${esc(T("mi.whitespace"))}</h3>
+          <div class="sub">${esc(T("mi.ws.note"))}</div></div></div>
+        <div class="table-wrap"><table><thead><tr>
+          <th>${esc(T("mi.market"))}</th><th>${esc(T("mi.evidence"))}</th><th>${esc(T("mi.peers"))}</th>
+          <th>${esc(T("mi.peer_usd"))}</th><th>${esc(T("mi.demand"))}</th>
+        </tr></thead><tbody>${wsRows}</tbody></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>${esc(T("mi.opps"))}</h3>
+          <div class="sub">${esc(opp.rule_version || "")}</div></div></div>
+        <div class="table-wrap"><table><thead><tr>
+          <th>${esc(T("mi.type"))}</th><th>${esc(T("mi.market"))}</th><th>${esc(T("mi.score"))}</th>
+          <th>${esc(T("mi.confidence"))}</th><th>${esc(T("mi.value"))}</th>
+        </tr></thead><tbody>${oppRows}</tbody></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>${esc(T("mi.advisor"))}</h3>
+          <div class="sub">${esc(adv.llm_used ? "LLM" : T("mi.deterministic"))}</div></div></div>
+        <div class="layers">${sections}</div>
+      </div>`;
+  }
+
 })();
