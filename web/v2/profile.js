@@ -376,6 +376,8 @@
   /* ---------------- mount ---------------- */
 
   async function mount(view, ctx) {
+  // never render into a page we have already navigated away from
+  if (location.hash && !location.hash.startsWith("#/entity/")) return;
     injectStyles();
     let { e, rel, ev, uid, t } = ctx;
     const api = window.GTI_API || ((p) => fetch("/v1" + p).then((r) => (r.ok ? r.json() : null)));

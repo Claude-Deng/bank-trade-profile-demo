@@ -26,6 +26,12 @@ def _one(con, sql: str, params: tuple = ()):
     return dict(row) if row else None
 
 
+def _shift(month: str, back: int) -> str:
+    y, mo = int(month[:4]), int(month[5:7])
+    idx = y * 12 + (mo - 1) + back
+    return "%04d-%02d" % (idx // 12, idx % 12 + 1)
+
+
 def _entity(con, uid: str):
     row = _one(con, "SELECT entity_id, uid, entity_name, display_name_en, country_code, industry, province, city FROM entities WHERE uid=?", (uid,))
     if not row:
@@ -241,6 +247,55 @@ def group(group_id: str):
                 "members": members,
                 "counts": {"members": len(members), "risk_events": group_risk, "countries": len(countries)},
                 "sources": [{"source_id": "src_syn", "provenance": "synthetic_generated", "as_of": "2025-12-31"}]}
+    finally:
+        con.close()
+
+
+@router.get("/entities/{uid}/peer-comparison")
+def peer_comparison(uid: str, months: int = 12):
+    con = _con()
+    try:
+        e = _entity(con, uid)
+        m = 12 if months not in (6, 12, 24) else months
+        end = con.execute("SELECT MAX(month) FROM trade_records WHERE entity_id=?", (e["entity_id"],)).fetchone()[0]
+        if not end:
+            return {"available": False, "reason": "no_trade_data", "company": None, "industry": None, "metrics": []}
+        start = _shift(end, -(m - 1))
+        def _stats(where_sql, args):
+            row = con.execute(
+                "SELECT COALESCE(SUM(t.amount_usd),0), COUNT(DISTINCT t.partner_country), COUNT(DISTINCT t.hs_code) "
+                "FROM trade_records t JOIN entities x ON x.entity_id=t.entity_id "
+                "WHERE t.transit_flag=0 AND t.amount_usd>0 AND lower(t.direction) IN ('e','export') "
+                "AND t.month BETWEEN ? AND ? AND " + where_sql, [start, end] + args).fetchone()
+            return {"export_usd": round(row[0] or 0, 2), "markets": row[1] or 0, "products": row[2] or 0}
+        comp = _stats("x.entity_id=?", [e["entity_id"]])
+        peers = _stats("x.country_code=? AND x.industry=? AND x.entity_id<>? AND x.entity_type='company'",
+                       [e["country_code"], e["industry"], e["entity_id"]])
+        # median export among peers (use per-entity sums)
+        vals = [r[0] for r in con.execute(
+            "SELECT SUM(t.amount_usd) FROM trade_records t JOIN entities x ON x.entity_id=t.entity_id "
+            "WHERE x.country_code=? AND x.industry=? AND x.entity_type='company' AND x.entity_id<>? "
+            "AND t.transit_flag=0 AND t.amount_usd>0 AND lower(t.direction) IN ('e','export') AND t.month BETWEEN ? AND ? "
+            "GROUP BY x.entity_id", (e["country_code"], e["industry"], e["entity_id"], start, end)).fetchall()]
+        def _median(xs):
+            xs = sorted(x for x in xs if x)
+            if not xs: return 0
+            k = len(xs) // 2
+            return xs[k] if len(xs) % 2 else (xs[k - 1] + xs[k]) / 2
+        med = _median(vals)
+        risk = con.execute("SELECT COUNT(*) FROM entity_events WHERE entity_id=? AND category IN ('judicial','admin')",
+                           (e["entity_id"],)).fetchone()[0]
+        return {"available": True, "months": m, "start": start, "end": end,
+                "company": {"uid": uid, "name": e["entity_name"], **comp, "risk_events": risk},
+                "industry": {"industry": e["industry"], "country_code": e["country_code"], "peer_count": len(vals),
+                             "median_export_usd": round(med, 2), "total_export_usd": peers["export_usd"]},
+                "metrics": [
+                    {"key": "export_usd", "company": comp["export_usd"], "median": round(med, 2)},
+                    {"key": "markets", "company": comp["markets"], "median": None},
+                    {"key": "products", "company": comp["products"], "median": None},
+                    {"key": "risk_events", "company": risk, "median": None},
+                ],
+                "sources": [{"source_id": "src_syn", "provenance": "synthetic_generated", "as_of": end}]}
     finally:
         con.close()
 

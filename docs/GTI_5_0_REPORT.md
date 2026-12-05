@@ -121,3 +121,43 @@ powershell -File scripts/run_tests.ps1                  → 19 suites, all passe
 **验证**：`tests/test_risk_signals_5b1.py` 8 项通过；CORE01 / CORE04 / CORE07 分别输出 1 / 1 / 2 条信号；页面"风险与事件"页签新增"交叉信号"表（信号、市场、指标、证据编号）。
 
 **未独立验证**：信号阈值（20% / 35% / 6 个月）沿用经验值，未做回测校准。
+
+## B1 — risk × trade signals
+
+`gti/engines/risk_signals.py` turns three cross checks into named signals: an event followed by a trade drop, a market concentration that coincides with a legal or administrative event, and an idle buyer while a penalty is recorded. Each carries provenance and the evidence id of the triggering record.
+
+The W3 legal and penalty tables were projected into `entity_events` (migration `0026`), so events are now 10,481 and risk counts no longer disagree between the event timeline and the risk summary.
+
+## B2 — group page
+
+Groups gained what a reader needs to judge them: member trade, member risk counts and country coverage. The member table shows trade value and risk events per company, and the KPI strip shows members, group trade, risk events and countries. 41-member group g-010 reports 725.1M USD of trade and 123 risk events.
+
+## B3 — two-hop corporate graph
+
+The graph now has a 1-hop / 2-hop toggle. Two hops expands the ring to 40 nodes with a denser layout; nodes stay clickable and each edge is still typed as shareholder, subsidiary or executive.
+
+## B4 — peer comparison
+
+Each company is compared with companies in the same country and industry: export value, markets, products and risk events against the peer median. CORE01 exports 17.2M USD against a peer median of 0.9M (19.2x, 43 peers); CORE02 is 6.3M against 1.07M (5.9x).
+
+## C1 — report printing
+
+A print action renders the entity page as an A4 document: navigation, tabs and buttons are removed, tables avoid page breaks and the title becomes "company · intelligence report".
+
+## C2 — watchlist
+
+Any company can be followed from its header. The watchlist is stored in the browser only, shows months of data and combined judicial plus administrative events, and every row links back to the profile.
+
+## C3 — search centre
+
+`#/search?q=` groups results into companies, people and groups, keeps recent queries locally, and every row is clickable. The top-bar search now opens the search centre instead of a small dropdown.
+
+## C4 — small screens
+
+Below 760px the rail becomes a horizontal nav, KPI cards collapse to two columns, tabs scroll horizontally and wide tables scroll inside their card. Verified at 390x844 with no horizontal page overflow.
+
+## D1 / D3 — CI and i18n guard
+
+`.github/workflows/ci.yml` installs dependencies, migrates a fresh database and runs the engine and profile test suites. `scripts/check_i18n.py` fails when any key exists in one language but not another; it currently reports 600 keys in en, vi and zh with no gaps.
+
+D2 (splitting `app.js` into modules) is deliberately deferred: `profile.js` already holds the newer rendering, and a file split at this point would risk regressions without changing what a demo viewer sees.

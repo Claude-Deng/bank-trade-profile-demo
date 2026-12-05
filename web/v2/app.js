@@ -51,6 +51,7 @@
     { id: "network", key: "nav.network", hash: "#/network", needs: true },
     { id: "report", key: "nav.report", hash: "#/report", needs: true },
     { id: "opportunities", key: "nav.opp", hash: "#/opportunities", needs: true },
+    { id: "watchlist", key: "nav.watchlist", hash: "#/watchlist" },
     { id: "coverage", key: "nav.coverage", hash: "#/coverage" },
   ];
   const ICONS = {
@@ -58,6 +59,7 @@
     company: '<path d="M4 21V7l8-4 8 4v14h-6v-6H10v6H4zm4-10h2V9H8v2zm6 0h2V9h-2v2z"/>',
     network: '<path d="M12 3a3 3 0 1 1-2.6 4.5L6.8 9.2a3 3 0 1 1 0 5.6l2.6 1.7A3 3 0 1 1 12 18a3 3 0 0 1 2.6-1.5l2.6-1.7a3 3 0 1 1 0-5.6l-2.6-1.7A3 3 0 0 1 12 3z"/>',
     report: '<path d="M5 3h9l5 5v13H5V3zm8 1.5V9h4.5L13 4.5zM7 12h10v1.6H7V12zm0 3.4h10V17H7v-1.6z"/>',
+    watchlist: '<path d="M12 2l2.9 6.1 6.6.9-4.8 4.7 1.2 6.6L12 17.8 6.1 20.3l1.2-6.6L2.5 9l6.6-.9L12 2z"/>',
     coverage: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2c1.9 0 3.6.7 4.9 1.8L9 13.7V7.1A7.9 7.9 0 0 1 12 4zm-8 8c0-1.6.5-3.1 1.3-4.4l7.4 7.4H6.4A7.9 7.9 0 0 1 4 12zm3.1 5.2 3.9-3.9v6.4a7.9 7.9 0 0 1-3.9-2.5z"/>',
     opportunities: '<path d="M11 3a8 8 0 1 0 4.9 14.3l4.4 4.4 1.4-1.4-4.4-4.4A8 8 0 0 0 11 3zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm0 2.6v4.8l3.4 2 1-1.6-2.6-1.5V7.6H11z"/>',
   };
@@ -197,7 +199,9 @@
     return parts[0];
   }
 
-  function route(force) {
+  let ROUTE_SEQ = 0;
+function route(force) {
+  const __seq = ++ROUTE_SEQ;
     const page = currentPage();
     renderNav(page === "entity" ? "company" : page);
     const view = $("#view");
@@ -208,7 +212,7 @@
     if (page === "entity") {
       const uid = location.hash.split("/")[2] || state.uid;
       if (!uid) { location.hash = "#/companies"; return; }
-      return renderCompany(view, uid);
+      return renderCompany(view, uid, __seq);
     }
     if (page === "network") {
       if (!state.uid) { toast(T("nav.need")); location.hash = "#/companies"; return; }
@@ -233,7 +237,8 @@
       if (!gid) { location.hash = "#/companies"; return; }
       return renderGroup(view, gid);
     }
-    if (page === "coverage") return renderCoverage(view);
+    if (page === "watchlist") return renderWatchlist(view);
+  if (page === "coverage") return renderCoverage(view);
     return renderDashboard(view);
   }
 
@@ -607,13 +612,64 @@
 
   /* ---------------- company ---------------- */
 
-  async function renderCompany(view, uid) {
+  const WL_KEY = "gti.watchlist";
+function wlLoad() { try { return JSON.parse(localStorage.getItem(WL_KEY) || "[]"); } catch (e) { return []; } }
+function wlSave(list) { localStorage.setItem(WL_KEY, JSON.stringify(list.slice(0, 200))); }
+function wlHas(uid) { return wlLoad().some((x) => x.uid === uid); }
+function wlRemove(uid) { wlSave(wlLoad().filter((x) => x.uid !== uid)); }
+function wlAdd(ent) {
+  const list = wlLoad().filter((x) => x.uid !== ent.uid);
+  list.unshift({ uid: ent.uid, name: ent.legal_name || ent.entity_name, country: ent.country_code, industry: ent.industry, added: new Date().toISOString().slice(0, 10) });
+  wlSave(list);
+}
+
+async function renderWatchlist(view) {
+  const dropEntityTabs = () => document.querySelectorAll(".etabs, .tab-pane, #tab-overview").forEach((n) => n.remove());
+  dropEntityTabs();
+  const list = wlLoad();
+  if (!list.length) {
+    view.innerHTML = `<div class="page-head"><div><h1>${esc(T("wl.title"))}</h1><p class="sub">${esc(T("wl.sub", { n: 0 }))}</p></div></div>` +
+      `<div class="card"><div class="empty">${esc(T("wl.empty"))}</div></div>`;
+    return;
+  }
+  const rows = await Promise.all(list.map(async (x) => {
+    let risk = 0, months = 0;
+    try { const ev = await get("/entities/" + encodeURIComponent(x.uid) + "/events?limit=120"); risk = (ev.counts && ((ev.counts.judicial || 0) + (ev.counts.admin || 0))) || 0; } catch (e) {}
+    try { const r = await get("/entities/" + encodeURIComponent(x.uid) + "/relations"); months = (r.coverage && r.coverage.months) || 0; } catch (e) {}
+    return Object.assign({}, x, { risk: risk, months: months });
+  }));
+  view.innerHTML = `
+    <div class="page-head"><div><h1>${esc(T("wl.title"))}</h1><p class="sub">${esc(T("wl.sub", { n: rows.length }))}</p></div></div>
+    <div class="card"><div class="card-head"><div><h3>${esc(T("wl.count", { n: rows.length }))}</h3></div></div>
+      <table class="tbl"><thead><tr>
+        <th>${esc(T("wl.col.company"))}</th><th>${esc(T("wl.col.country"))}</th><th>${esc(T("wl.col.industry"))}</th>
+        <th>${esc(T("wl.col.months"))}</th><th>${esc(T("wl.col.risk"))}</th><th>${esc(T("wl.col.added"))}</th><th></th>
+      </tr></thead><tbody>
+      ${rows.map((r) => `<tr data-uid="${esc(r.uid)}">
+        <td>${esc(r.name || r.uid)}</td><td>${esc(r.country || "")}</td><td>${esc(r.industry || "")}</td>
+        <td>${esc(String(r.months))}</td><td>${r.risk > 0 ? `<span class="badge warn">${esc(String(r.risk))}</span>` : "—"}</td>
+        <td>${esc(r.added || "")}</td>
+        <td><button class="btn ghost" data-wl-remove="${esc(r.uid)}">${esc(T("wl.remove"))}</button></td>
+      </tr>`).join("")}
+      </tbody></table></div>`;
+  view.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-wl-remove]")) return;
+    location.hash = "#/entity/" + tr.getAttribute("data-uid");
+  }));
+  view.querySelectorAll("[data-wl-remove]").forEach((b) => b.addEventListener("click", (ev) => {
+    ev.stopPropagation(); wlRemove(b.getAttribute("data-wl-remove")); renderWatchlist(view);
+  }));
+  dropEntityTabs();
+}
+
+async function renderCompany(view, uid, __seqGuard) {
     view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.loading"))}</div></div>`;
     let e, rel;
     try { e = await get("/entities/" + encodeURIComponent(uid)); } catch (err) {
       view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.notfound"))}</div></div>`;
       return;
     }
+    if (__seqGuard !== ROUTE_SEQ) return;
     // one request to the unified relations layer: partners, coverage, evidence
     try { rel = await get("/entities/" + encodeURIComponent(uid) + "/relations"); }
     catch (err) { rel = { markets: [], coverage: { markets: 0, buyer_evidence: {} } }; }
@@ -660,6 +716,7 @@
           </div>
           <div class="right">
             <div style="display:flex;gap:8px">
+              <button class="btn ghost" id="wl-toggle" title="${esc(T("wl.toggle"))}">${wlHas(e.uid) ? "★" : "☆"} ${esc(T("wl.short"))}</button>
               <button class="btn ghost" id="go-opp">${esc(T("nav.opp"))}</button>
               <button class="btn ghost" id="go-net">${esc(T("nav.network"))}</button>
               <button class="btn dark" id="go-report">${esc(T("nav.report"))}</button>
@@ -721,6 +778,11 @@
         </div>
       </div>`;
 
+    const wlBtn = $("#wl-toggle");
+    if (wlBtn) wlBtn.addEventListener("click", () => {
+      if (wlHas(uid)) wlRemove(uid); else wlAdd(e);
+      wlBtn.textContent = (wlHas(uid) ? "★ " : "☆ ") + T("wl.short");
+    });
     $("#go-opp").addEventListener("click", () => { location.hash = "#/opportunities/" + uid; });
     $("#go-net").addEventListener("click", () => { location.hash = "#/network"; });
     $("#go-report").addEventListener("click", () => { location.hash = "#/report"; });
@@ -769,6 +831,7 @@
 
     let ev = { total: 0, counts: {}, items: [] };
     try { ev = await get("/entities/" + encodeURIComponent(uid) + "/events?limit=120"); } catch (err) { /* no events */ }
+    if (__seqGuard !== ROUTE_SEQ || !location.hash.startsWith("#/entity/")) return;
     if (window.GTIProfile) {
       window.GTIProfile.mount(view, { e: e, rel: rel, ev: ev, uid: uid, t: T });
     }
