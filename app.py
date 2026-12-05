@@ -25,6 +25,11 @@ while (_y, _m) <= (2026, 9):
 app = FastAPI(title="Trade Profile Demo")
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
+# V2 read model (additive). v1 routes below are untouched.
+from gti.api import router as v1_router  # noqa: E402
+
+app.include_router(v1_router)
+
 
 def db():
     con = sqlite3.connect(DB)

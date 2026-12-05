@@ -1,0 +1,57 @@
+{
+  "country_code": "VN",
+  "country_name": "Vietnam",
+  "native_country_name": "Việt Nam",
+  "default_language": "vi",
+  "supported_languages": ["vi", "en", "zh"],
+  "default_currency": "VND",
+  "supported_currencies": ["VND", "USD", "EUR"],
+  "timezone": "Asia/Ho_Chi_Minh",
+  "date_format": "DD/MM/YYYY",
+  "number_format": {
+    "decimal_separator": ",",
+    "thousand_separator": "."
+  },
+  "address_format": "{street}, {ward}, {district}, {province}",
+  "company_identifier_types": [
+    {
+      "code": "MST",
+      "label_en": "Tax code (MST)",
+      "label_native": "Mã số thuế",
+      "pattern": "^[0-9]{10}(-[0-9]{3})?$",
+      "note": "Vietnam merged the enterprise registration number into the tax code in 2015; one value normally serves both."
+    },
+    {
+      "code": "ERN",
+      "label_en": "Enterprise registration number",
+      "label_native": "Mã số doanh nghiệp",
+      "pattern": "^[0-9]{10}$",
+      "note": "Store separately only when a data source returns a value that differs from MST."
+    }
+  ],
+  "supported_data_sources": ["src_syn_vn", "src_syn_fx"],
+  "supported_trade_fields": [
+    "trade_record_id", "source_system", "source_record_id", "source_country",
+    "export_country", "import_country", "exporter_entity_id", "importer_entity_id",
+    "hs_code", "product_description", "transaction_date", "declared_value",
+    "declared_currency", "quantity", "quantity_unit", "transport_mode",
+    "origin_port", "destination_port", "bill_of_lading_reference",
+    "source_updated_at", "imported_at", "data_quality_status", "data_permission_scope"
+  ],
+  "supported_company_fields": [
+    "legal_name", "native_name", "english_name", "short_name", "trading_name",
+    "entity_type", "industry_code", "address", "city", "province", "postal_code",
+    "website", "registration_status"
+  ],
+  "data_coverage": {
+    "company_registry": "partial",
+    "customs_records": "partial",
+    "bill_of_lading": "partial",
+    "coverage_from": "2023-01",
+    "coverage_to": "2025-12",
+    "last_updated": "2026-12-05",
+    "note": "Phase 1 runs on synthetic demo data. Coverage flags describe the demo dataset, not the Vietnamese market."
+  },
+  "data_update_frequency": "monthly",
+  "enabled": true
+}

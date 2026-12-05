@@ -1,0 +1,47 @@
+{
+  "country_code": "PH",
+  "country_name": "Philippines",
+  "native_country_name": "Pilipinas",
+  "default_language": "en",
+  "supported_languages": [
+    "en",
+    "zh"
+  ],
+  "default_currency": "PHP",
+  "supported_currencies": [
+    "PHP",
+    "USD"
+  ],
+  "timezone": "Asia/Manila",
+  "date_format": "DD/MM/YYYY",
+  "number_format": {
+    "decimal_separator": ".",
+    "thousand_separator": ","
+  },
+  "address_format": "{street}, {city} {postcode}",
+  "company_identifier_types": [
+    {
+      "code": "SEC",
+      "label_en": "SEC registration number",
+      "label_native": "SEC registration number",
+      "pattern": "^[0-9A-Z-]{6,20}$",
+      "note": "Template only. Verify against the SEC feed."
+    }
+  ],
+  "supported_data_sources": [],
+  "supported_trade_fields": [],
+  "supported_company_fields": [
+    "legal_name",
+    "native_name",
+    "entity_type",
+    "city"
+  ],
+  "data_coverage": {
+    "company_registry": "none",
+    "customs_records": "none",
+    "bill_of_lading": "none",
+    "note": "Not enabled. No data has been licensed or loaded for this country yet."
+  },
+  "data_update_frequency": "unknown",
+  "enabled": false
+}

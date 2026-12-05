@@ -1,0 +1,48 @@
+{
+  "country_code": "ID",
+  "country_name": "Indonesia",
+  "native_country_name": "Indonesia",
+  "default_language": "id",
+  "supported_languages": [
+    "id",
+    "en",
+    "zh"
+  ],
+  "default_currency": "IDR",
+  "supported_currencies": [
+    "IDR",
+    "USD"
+  ],
+  "timezone": "Asia/Jakarta",
+  "date_format": "DD/MM/YYYY",
+  "number_format": {
+    "decimal_separator": ".",
+    "thousand_separator": ","
+  },
+  "address_format": "{street}, {city} {postcode}",
+  "company_identifier_types": [
+    {
+      "code": "NIB",
+      "label_en": "NIB (business identification number)",
+      "label_native": "NIB (business identification number)",
+      "pattern": "^[0-9A-Z-]{6,20}$",
+      "note": "Template only. Verify against the OSS feed."
+    }
+  ],
+  "supported_data_sources": [],
+  "supported_trade_fields": [],
+  "supported_company_fields": [
+    "legal_name",
+    "native_name",
+    "entity_type",
+    "city"
+  ],
+  "data_coverage": {
+    "company_registry": "none",
+    "customs_records": "none",
+    "bill_of_lading": "none",
+    "note": "Not enabled. No data has been licensed or loaded for this country yet."
+  },
+  "data_update_frequency": "unknown",
+  "enabled": false
+}

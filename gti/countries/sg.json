@@ -1,0 +1,47 @@
+{
+  "country_code": "SG",
+  "country_name": "Singapore",
+  "native_country_name": "Singapore",
+  "default_language": "en",
+  "supported_languages": [
+    "en",
+    "zh"
+  ],
+  "default_currency": "SGD",
+  "supported_currencies": [
+    "SGD",
+    "USD"
+  ],
+  "timezone": "Asia/Singapore",
+  "date_format": "DD/MM/YYYY",
+  "number_format": {
+    "decimal_separator": ".",
+    "thousand_separator": ","
+  },
+  "address_format": "{street}, {city} {postcode}",
+  "company_identifier_types": [
+    {
+      "code": "UEN",
+      "label_en": "UEN (unique entity number)",
+      "label_native": "UEN (unique entity number)",
+      "pattern": "^[0-9A-Z-]{6,20}$",
+      "note": "Template only. Verify against the ACRA feed."
+    }
+  ],
+  "supported_data_sources": [],
+  "supported_trade_fields": [],
+  "supported_company_fields": [
+    "legal_name",
+    "native_name",
+    "entity_type",
+    "city"
+  ],
+  "data_coverage": {
+    "company_registry": "none",
+    "customs_records": "none",
+    "bill_of_lading": "none",
+    "note": "Not enabled. No data has been licensed or loaded for this country yet."
+  },
+  "data_update_frequency": "unknown",
+  "enabled": false
+}

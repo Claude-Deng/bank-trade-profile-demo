@@ -1,0 +1,48 @@
+{
+  "country_code": "TH",
+  "country_name": "Thailand",
+  "native_country_name": "ประเทศไทย",
+  "default_language": "th",
+  "supported_languages": [
+    "th",
+    "en",
+    "zh"
+  ],
+  "default_currency": "THB",
+  "supported_currencies": [
+    "THB",
+    "USD"
+  ],
+  "timezone": "Asia/Bangkok",
+  "date_format": "DD/MM/YYYY",
+  "number_format": {
+    "decimal_separator": ".",
+    "thousand_separator": ","
+  },
+  "address_format": "{street}, {city} {postcode}",
+  "company_identifier_types": [
+    {
+      "code": "TIN",
+      "label_en": "Tax ID",
+      "label_native": "Tax ID",
+      "pattern": "^[0-9A-Z-]{6,20}$",
+      "note": "Template only. Verify against the Revenue Department feed."
+    }
+  ],
+  "supported_data_sources": [],
+  "supported_trade_fields": [],
+  "supported_company_fields": [
+    "legal_name",
+    "native_name",
+    "entity_type",
+    "city"
+  ],
+  "data_coverage": {
+    "company_registry": "none",
+    "customs_records": "none",
+    "bill_of_lading": "none",
+    "note": "Not enabled. No data has been licensed or loaded for this country yet."
+  },
+  "data_update_frequency": "unknown",
+  "enabled": false
+}

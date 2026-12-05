@@ -1,0 +1,35 @@
+{
+  "country_code": "CN",
+  "country_name": "China",
+  "native_country_name": "中国",
+  "default_language": "zh",
+  "supported_languages": ["zh", "en"],
+  "default_currency": "CNY",
+  "supported_currencies": ["CNY", "USD", "EUR"],
+  "timezone": "Asia/Shanghai",
+  "date_format": "YYYY-MM-DD",
+  "number_format": { "decimal_separator": ".", "thousand_separator": "," },
+  "address_format": "{province}{city}{district}{street}",
+  "company_identifier_types": [
+    {
+      "code": "USCC",
+      "label_en": "Unified Social Credit Code",
+      "label_native": "统一社会信用代码",
+      "pattern": "^[0-9A-HJ-NPQRTUWXY]{18}$",
+      "note": "Legacy demo dataset migrated from the v1 model."
+    }
+  ],
+  "supported_data_sources": ["src_syn_cn"],
+  "supported_trade_fields": ["hs_code", "declared_value", "declared_currency", "quantity", "partner_country"],
+  "supported_company_fields": ["legal_name", "native_name", "industry_code", "city", "province"],
+  "data_coverage": {
+    "company_registry": "partial",
+    "customs_records": "partial",
+    "bill_of_lading": "partial",
+    "coverage_from": "2025-01",
+    "coverage_to": "2026-09",
+    "note": "Migrated v1 demo dataset (synthetic). Kept so the existing demo keeps working."
+  },
+  "data_update_frequency": "monthly",
+  "enabled": true
+}

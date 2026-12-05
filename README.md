@@ -125,3 +125,13 @@ python build_demo_data.py
 ```
 
 会覆盖同目录的 CSV 与 `demo.db`。规模、占比等参数在脚本顶部的 `MONTHS`、`INDUSTRY_HS`、`INDUSTRY_COUNTRY`、`SPECIAL` 里调。
+## 八、客户文档（三语）
+
+客户可见文档统一用 `scripts/build_docs.py` 生成，中文 / English / Tiếng Việt 三份，内容同源、结构一致：
+
+```bash
+python scripts/build_docs.py --list              # 已收录的文档
+python scripts/build_docs.py --doc data_dictionary --lang all
+```
+
+输出到 `docs/dist/<doc>-<lang>.docx`，再用办公工具转 PDF。现有：`data_dictionary`（GTI 数据字典 v2，8 节）。新增文档只需在 `DOCS` 里加一个 key，三语内容写在同一处。
