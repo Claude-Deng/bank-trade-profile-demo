@@ -161,3 +161,52 @@ Below 760px the rail becomes a horizontal nav, KPI cards collapse to two columns
 `.github/workflows/ci.yml` installs dependencies, migrates a fresh database and runs the engine and profile test suites. `scripts/check_i18n.py` fails when any key exists in one language but not another; it currently reports 600 keys in en, vi and zh with no gaps.
 
 D2 (splitting `app.js` into modules) is deliberately deferred: `profile.js` already holds the newer rendering, and a file split at this point would risk regressions without changing what a demo viewer sees.
+
+---
+
+## D2 — Front-end split (viewer.js)
+
+**Implemented & verified.**
+
+`web/v2/app.js` had grown to ~2,600 lines and mixed routing, rendering and the market
+intelligence viewer. The market intelligence block is now a separate module:
+
+- **`web/v2/viewer.js` (new)** — `window.GTIViewer.render(host, uid, ctx)`, receiving the
+  helpers it needs (`T, esc, money, pct, num, get, label, state, Charts`) instead of closing
+  over `app.js` internals. No browser globals are read directly by the module.
+- **`web/v2/app.js`** — `renderMarketIntel()` is now a thin adapter that resolves `#market-intel`
+  and delegates to `GTIViewer.render(...)`; the extracted body was moved verbatim, so the
+  rendered markup is unchanged.
+- **`web/v2/index.html`** — loads `viewer.js` before `app.js`, asset version `?v=126`.
+
+Verification (ego, 1600×1100, zh):
+
+- `window.GTIViewer` present, `#market-intel .card` = **5** (market table, opportunities,
+  buyer evidence, peer comparison, advisor)
+- `#market-intel` first text: `买家证据 · 把观测到的客户与市场样本分开`
+- no console error; the page above the fold is unchanged.
+
+---
+
+## Final acceptance
+
+| Task | Status | Evidence |
+|---|---|---|
+| A1 | Implemented & verified | 4,992 combos, mismatch 0, VN share cap 45%, overflow 16 groups; 10 tests |
+| A2 | Implemented & verified | 4 evidence types per market; 6 tests; CORE01 0 observed / 4 sample / 1 departed |
+| A3 | Implemented & verified | 10,225 events with evidence number/authority/type; 7 tests |
+| B1 | Implemented & verified | 3 cross rules; 8 tests; CORE01 1 / CORE04 1 / CORE07 2 signals |
+| B2 | Implemented & verified | g-010: 41 members, $725.1M group trade, 123 risk events, 1 country |
+| B3 | Implemented & verified | 1 hop 11 nodes/10 edges, 2 hops 40/40; depth toggle renders |
+| B4 | Implemented & verified | CORE01 $17.23M vs industry median $0.90M (×19.2); 6 tests |
+| C1 | Implemented & verified | print CSS + button; A4 preview captured |
+| C2 | Implemented & verified | 2 watched companies; race fixed; tabs 0 on watchlist |
+| C3 | Implemented & verified | 4 queries across companies/people/groups; recent queries |
+| C4 | Implemented & verified | 390×844: dashboard/entity/watchlist no horizontal overflow |
+| D1 | Implemented & verified | CI workflow + 87 tests passed locally |
+| D2 | Implemented & verified | viewer.js extracted; 5 cards render; no console error |
+| D3 | Implemented & verified | check_i18n.py: en/vi/zh key parity |
+
+Known limitations (unchanged): every figure is synthetic; HS codes are inferred at chapter
+or heading level; buyer evidence exists only where bills of lading exist; group ownership is
+generated, not a registry fact; CI runs only what is committed, it does not load the demo DB.
