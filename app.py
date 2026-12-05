@@ -29,6 +29,15 @@ app.mount("/static", StaticFiles(directory=WEB), name="static")
 V2_WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "v2")
 if os.path.isdir(V2_WEB):
     app.mount("/v2", StaticFiles(directory=V2_WEB, html=True), name="v2")
+
+@app.middleware("http")
+async def _no_store_v2(request, call_next):
+    """The V2 prototype is edited live during the demo build: never cache it."""
+    response = await call_next(request)
+    if request.url.path.startswith("/v2"):
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
     app.mount("/v2/static", StaticFiles(directory=V2_WEB), name="v2-static")
 
 # V2 read model (additive). v1 routes below are untouched.

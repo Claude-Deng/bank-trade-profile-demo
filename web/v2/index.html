@@ -1,37 +1,60 @@
-<!DOCTYPE html>
-<html lang="vi">
+<!doctype html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GTI · Vietnam Business Intelligence</title>
-<link rel="stylesheet" href="v2.css?v=4">
+<title>Global Trade Intelligence</title>
+<link rel="stylesheet" href="app.css?v=3">
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <div class="mark">GTI</div>
-    <div class="titles">
-      <div class="t1" data-i18n="app.title">Global Trade Intelligence</div>
-      <div class="t2" data-i18n="app.sub">Vietnam Business Intelligence</div>
+<div class="shell">
+  <aside class="rail">
+    <div class="brand">
+      <div class="mark">GTI</div>
+      <div>
+        <div class="bt" data-i18n="app.title">Global Trade Intelligence</div>
+        <div class="bs" data-i18n="app.sub">Enterprise &amp; trade intelligence platform</div>
+      </div>
+    </div>
+    <nav id="nav"></nav>
+    <div class="spacer"></div>
+    <div class="rail-foot">
+      <div>GTI Demo 1.0</div>
+      <div style="margin-top:6px" data-i18n="app.demo">Synthetic demo data</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb" id="crumb"></div>
+      <div class="gsearch">
+        <input id="q" autocomplete="off" spellcheck="false" data-i18n-ph="search.placeholder"
+               placeholder="Company name, tax code (MST) or English name…">
+        <div class="results" id="results"></div>
+      </div>
+      <div class="top-right">
+        <span class="demo-badge" data-i18n="app.demo.long">Synthetic demo dataset — not real market data</span>
+        <div class="lang" id="lang"></div>
+      </div>
+    </header>
+
+    <main class="content" id="view">
+      <div class="empty">
+        <div class="skel" style="width:240px;margin:0 auto 10px"></div>
+        <div class="skel" style="width:170px;margin:0 auto"></div>
+      </div>
+    </main>
+
+    <div class="foot">
+      <span data-i18n="foot.note">GTI Demo 1.0 · synthetic data, not real market figures</span>
+      <span style="margin-left:auto"><a href="#/coverage" data-i18n="foot.coverage">Data coverage</a></span>
     </div>
   </div>
-  <div class="top-right">
-    <span class="pill synthetic" data-i18n="app.demo">Dữ liệu tổng hợp · chỉ để trình diễn</span>
-    <div class="lang" role="group" aria-label="language">
-      <button class="lang-btn" data-lang="vi">VI</button>
-      <button class="lang-btn" data-lang="en">EN</button>
-      <button class="lang-btn" data-lang="zh">中文</button>
-    </div>
-  </div>
-</header>
+</div>
 
-<main id="view" aria-live="polite"></main>
-
-<footer class="foot">
-  <span data-i18n="foot.left">GTI V2 · Phase 1.1 · dữ liệu tổng hợp, không phải số liệu thị trường thật</span>
-  <a href="#/coverage" data-i18n="foot.coverage">Độ phủ dữ liệu</a>
-</footer>
-
-<script src="v2.js?v=4"></script>
+<script src="i18n.js?v=3"></script>
+<script src="charts.js?v=3"></script>
+<script src="graph.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

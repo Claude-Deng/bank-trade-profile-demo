@@ -153,6 +153,23 @@ def v1_search(q: str = Query(..., min_length=1),
                     "confirms identity and never merges entities."}
 
 
+@router.get("/entities")
+def v1_entities(q: str = "", country: str | None = None, industry: str | None = None,
+                sort: str = "trade", limit: int = Query(25, ge=1, le=200),
+                offset: int = Query(0, ge=0)):
+    """Paged company directory (filters are exact; use /entities/search for fuzzy matching)."""
+    if country:
+        _require_country(country)
+    if sort not in ("trade", "name", "months"):
+        raise HTTPException(400, "invalid sort; use trade | name | months")
+    con = _conn()
+    try:
+        return repo.list_entities(con, q=q or None, country=country, industry=industry,
+                                  sort=sort, limit=limit, offset=offset)
+    finally:
+        con.close()
+
+
 @router.get("/entities/{uid}")
 def v1_entity(uid: str):
     conn = _conn()
@@ -171,6 +188,42 @@ def v1_shipments(uid: str):
     conn = _conn()
     try:
         data = repo.shipments(conn, uid)
+    finally:
+        conn.close()
+    if not data:
+        raise HTTPException(status_code=404, detail="entity not found: %s" % uid)
+    return data
+
+
+@router.get("/dashboard")
+def v1_dashboard():
+    """Aggregates for the landing page — computed from stored rows, nothing invented."""
+    conn = _conn()
+    try:
+        return repo.dashboard(conn)
+    finally:
+        conn.close()
+
+
+@router.get("/entities/{uid}/network")
+def v1_network(uid: str):
+    """Observed trade relationships (partner countries + named buyers)."""
+    conn = _conn()
+    try:
+        data = repo.network(conn, uid)
+    finally:
+        conn.close()
+    if not data:
+        raise HTTPException(status_code=404, detail="entity not found: %s" % uid)
+    return data
+
+
+@router.get("/entities/{uid}/report")
+def v1_report(uid: str):
+    """Deterministic intelligence report (facts / findings / hypotheses / gaps)."""
+    conn = _conn()
+    try:
+        data = repo.report(conn, uid)
     finally:
         conn.close()
     if not data:

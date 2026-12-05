@@ -103,8 +103,8 @@ def _profile(conn, entity):
     row = conn.execute(
         """SELECT MIN(month) AS first_month, MAX(month) AS last_month,
                   COUNT(DISTINCT month) AS months,
-                  SUM(CASE WHEN direction = 'export' THEN amount_usd ELSE 0 END) AS export_usd,
-                  SUM(CASE WHEN direction = 'import' THEN amount_usd ELSE 0 END) AS import_usd,
+                  SUM(CASE WHEN lower(direction) IN ('e','export') THEN amount_usd ELSE 0 END) AS export_usd,
+                  SUM(CASE WHEN lower(direction) IN ('i','import') THEN amount_usd ELSE 0 END) AS import_usd,
                   SUM(amount_usd) AS total_usd
            FROM trade_records WHERE entity_id = ?""", (eid,)).fetchone()
     return {
@@ -319,14 +319,92 @@ def _patterns(country=None):
     return out
 
 
+_LIST_SORTS = {
+    "trade": "trade_usd DESC, e.entity_name",
+    "name": "e.entity_name",
+    "months": "months DESC, trade_usd DESC",
+}
+
+
+def list_entities(conn, q=None, country=None, industry=None, sort="trade", limit=25, offset=0):
+    """Paged entity listing for the company directory (no scoring, exact filters)."""
+    where, params = [], []
+    if country:
+        where.append("e.country_code = ?"); params.append(country.upper())
+    if industry:
+        where.append("e.industry = ?"); params.append(industry)
+    if q:
+        like = "%" + q.strip().lower() + "%"
+        where.append("(lower(e.entity_name) LIKE ? OR lower(COALESCE(e.legal_name,'')) LIKE ? "
+                     "OR lower(COALESCE(e.english_name,'')) LIKE ? OR lower(COALESCE(e.short_name,'')) LIKE ? "
+                     "OR e.entity_id LIKE ? OR e.uid LIKE ?)")
+        params.extend([like, like, like, like, "%" + q.strip() + "%", "%" + q.strip() + "%"])
+    clause = ("WHERE " + " AND ".join(where)) if where else ""
+    order = _LIST_SORTS.get(sort, _LIST_SORTS["trade"])
+
+    cte = """
+        WITH t AS (
+            SELECT entity_id,
+                   SUM(COALESCE(amount_usd, 0)) AS trade_usd,
+                   SUM(CASE WHEN lower(direction) IN ('e','export') THEN COALESCE(amount_usd,0) ELSE 0 END) AS export_usd,
+                   COUNT(DISTINCT month) AS months,
+                   MIN(month) AS first_month,
+                   MAX(month) AS last_month
+              FROM trade_records
+             GROUP BY entity_id
+        )
+    """
+    total = conn.execute(f"{cte} SELECT COUNT(*) FROM entities e {clause}", params).fetchone()[0]
+    rows = conn.execute(
+        f"""{cte}
+        SELECT e.uid, e.entity_id, e.entity_name, e.english_name, e.country_code, e.industry,
+               COALESCE(i.label_en, e.industry) AS industry_en,
+               e.province, e.data_status, e.identity_status,
+               COALESCE(t.trade_usd, 0) AS trade_usd,
+               COALESCE(t.export_usd, 0) AS export_usd,
+               COALESCE(t.months, 0) AS months,
+               t.first_month, t.last_month
+          FROM entities e
+          LEFT JOIN t ON t.entity_id = e.entity_id
+          LEFT JOIN industries i ON i.industry = e.industry
+          {clause}
+         ORDER BY {order}
+         LIMIT ? OFFSET ?
+        """,
+        params + [int(limit), int(offset)],
+    ).fetchall()
+
+    facets = {
+        "industries": [
+            {"industry": r[0], "label_en": r[1]}
+            for r in conn.execute(
+                "SELECT e.industry, MIN(COALESCE(i.label_en, e.industry)) AS label_en "
+                "FROM entities e LEFT JOIN industries i ON i.industry = e.industry "
+                "WHERE e.industry IS NOT NULL AND e.industry != '' "
+                "GROUP BY e.industry ORDER BY e.industry")
+        ],
+        "countries": [dict(r) for r in conn.execute(
+            "SELECT country_code AS code, COUNT(*) AS entities FROM entities GROUP BY country_code")],
+    }
+    items = []
+    for r in rows:
+        d = dict(r)
+        d["data_status"] = d.get("data_status") or "synthetic"
+        d["currency"] = "USD"
+        items.append(d)
+    return {"items": items, "total": total, "limit": int(limit), "offset": int(offset),
+            "sort": sort, "facets": facets}
+
+
 def entity(conn, uid):
     row = _entity_row(conn, uid)
     if not row:
         return None
     profile = _profile(conn, row)
     series = _rows(conn, """SELECT month,
-                                   SUM(CASE WHEN direction='export' THEN amount_usd ELSE 0 END) AS export_usd,
-                                   SUM(CASE WHEN direction='import' THEN amount_usd ELSE 0 END) AS import_usd
+                                   SUM(CASE WHEN lower(direction) IN ('e','export') THEN amount_usd ELSE 0 END) AS export_usd,
+                                   SUM(CASE WHEN lower(direction) IN ('i','import') THEN amount_usd ELSE 0 END) AS import_usd,
+                                   COUNT(*) AS records
                             FROM trade_records WHERE entity_id = ? GROUP BY month ORDER BY month""",
                    (row["entity_id"],))
     profile["monthly"] = series
@@ -365,6 +443,293 @@ def entity(conn, uid):
     profile["sources"] = sources
     return profile
 
+
+
+# ---------------------------------------------------------------------------
+# GTI Demo 1.0 — dashboard, network, deterministic intelligence report
+# ---------------------------------------------------------------------------
+
+_DASH_CACHE = {}
+
+
+def _label(conn, table, key, code):
+    """Reference labels in the three product languages (zh=label, en, vi)."""
+    row = conn.execute(
+        "SELECT * FROM %s WHERE %s = ?" % (table, key), (code,)).fetchone()
+    if row is None:
+        return {"label": code, "label_en": code, "label_vi": code}
+    base = row["label"] or code
+    return {"label": base,
+            "label_en": row["label_en"] or base,
+            "label_vi": row["label_vi"] or base}
+
+
+def dashboard(conn):
+    """Everything the landing page needs, computed from stored rows only."""
+    if _DASH_CACHE.get("value"):
+        return _DASH_CACHE["value"]
+
+    def one(sql, args=()):
+        row = conn.execute(sql, args).fetchone()
+        return row[0] if row else 0
+
+    totals = {
+        "entities": one("SELECT COUNT(*) FROM entities"),
+        "entities_with_trade": one("SELECT COUNT(DISTINCT entity_id) FROM trade_records"),
+        "entities_with_bl": one("SELECT COUNT(DISTINCT entity_id) FROM bl_records"),
+        "trade_records": one("SELECT COUNT(*) FROM trade_records"),
+        "bl_records": one("SELECT COUNT(*) FROM bl_records"),
+        "buyers": one("SELECT COUNT(*) FROM buyers"),
+        "partner_countries": one("SELECT COUNT(DISTINCT partner_country) FROM trade_records "
+                                 "WHERE partner_country <> ''"),
+        "relationships": one("SELECT COUNT(*) FROM (SELECT DISTINCT entity_id, partner_country "
+                             "FROM trade_records WHERE partner_country <> '')"),
+        "value_usd": one("SELECT ROUND(SUM(amount_usd), 2) FROM trade_records "
+                         "WHERE transit_flag = 0 AND amount_usd > 0"),
+        "months": one("SELECT COUNT(DISTINCT month) FROM trade_records"),
+        "first_month": one("SELECT MIN(month) FROM trade_records"),
+        "last_month": one("SELECT MAX(month) FROM trade_records"),
+    }
+    totals["countries"] = one("SELECT COUNT(DISTINCT country_code) FROM entities")
+
+    by_country = []
+    total_value = totals["value_usd"] or 1
+    for row in conn.execute("""
+            SELECT partner_country AS code, SUM(amount_usd) AS usd, COUNT(*) AS records,
+                   COUNT(DISTINCT entity_id) AS entities
+            FROM trade_records
+            WHERE transit_flag = 0 AND amount_usd > 0 AND partner_country <> ''
+            GROUP BY partner_country ORDER BY usd DESC LIMIT 12"""):
+        lab = _label(conn, "countries", "code", row["code"])
+        by_country.append({"code": row["code"], "usd": round(row["usd"], 2),
+                           "records": row["records"], "entities": row["entities"],
+                           "share_pct": round(100.0 * row["usd"] / total_value, 1),
+                           "label": lab["label"], "label_en": lab["label_en"], "label_vi": lab["label_vi"]})
+
+    chapters = []
+    for row in conn.execute("""
+            SELECT hs_chapter AS code, SUM(amount_usd) AS usd, COUNT(*) AS records
+            FROM trade_records
+            WHERE transit_flag = 0 AND amount_usd > 0 AND hs_chapter <> ''
+            GROUP BY hs_chapter ORDER BY usd DESC LIMIT 8"""):
+        lab = _label(conn, "hs_chapters", "chapter", row["code"])
+        chapters.append({"code": row["code"], "usd": round(row["usd"], 2),
+                         "records": row["records"],
+                         "share_pct": round(100.0 * row["usd"] / total_value, 1),
+                         "label": lab["label"], "label_en": lab["label_en"], "label_vi": lab["label_vi"]})
+
+    monthly = [{"month": r["month"], "export": round(r["export"] or 0, 2),
+                "import": round(r["import"] or 0, 2)}
+               for r in conn.execute("""
+            SELECT month,
+                   SUM(CASE WHEN lower(direction) IN ('e','export') THEN amount_usd ELSE 0 END) AS export,
+                   SUM(CASE WHEN lower(direction) IN ('i','import') THEN amount_usd ELSE 0 END) AS import
+            FROM trade_records WHERE transit_flag = 0 AND amount_usd > 0
+            GROUP BY month ORDER BY month""")]
+
+    featured = []
+    for row in conn.execute("""
+            SELECT e.uid, e.legal_name AS name, e.english_name, e.country_code,
+                   e.province, e.industry, e.data_status,
+                   SUM(t.amount_usd) AS usd, COUNT(*) AS records,
+                   COUNT(DISTINCT t.partner_country) AS partners
+            FROM trade_records t JOIN entities e ON e.entity_id = t.entity_id
+            WHERE t.transit_flag = 0 AND t.amount_usd > 0
+            GROUP BY e.uid ORDER BY usd DESC LIMIT 6"""):
+        featured.append({"uid": row["uid"], "name": row["name"],
+                         "english_name": row["english_name"], "country_code": row["country_code"],
+                         "province": row["province"], "industry": row["industry"],
+                         "data_status": row["data_status"], "usd": round(row["usd"], 2),
+                         "records": row["records"], "partners": row["partners"]})
+
+    top = by_country[0] if by_country else None
+    insights = []
+    if top:
+        insights.append({"key": "top_partner", "code": top["code"], "share": top["share_pct"],
+                         "label": top["label"], "label_en": top["label_en"]})
+    insights.append({"key": "coverage", "value": totals["entities_with_trade"],
+                     "total": totals["entities"]})
+    insights.append({"key": "records", "value": totals["trade_records"],
+                     "bl": totals["bl_records"]})
+    if chapters:
+        insights.append({"key": "top_chapter", "code": chapters[0]["code"],
+                         "share": chapters[0]["share_pct"], "label": chapters[0]["label"],
+                         "label_en": chapters[0]["label_en"]})
+
+    value = {"totals": totals, "by_country": by_country, "chapters": chapters,
+             "monthly": monthly, "featured": featured, "insights": insights,
+             "tiers": _tier_counts(conn), "data_status": "synthetic"}
+    _DASH_CACHE["value"] = value
+    return value
+
+
+def _tier_counts(conn):
+    out = {}
+    for row in conn.execute("SELECT identity_status, COUNT(*) AS n FROM entities GROUP BY 1"):
+        out[row["identity_status"] or "none"] = row["n"]
+    return out
+
+
+def network(conn, entity_uid, limit=40):
+    """Observed trade relationships only: partner countries and named buyers."""
+    ent = conn.execute("SELECT * FROM entities WHERE uid = ?", (entity_uid,)).fetchone()
+    if ent is None:
+        return None
+    partners = []
+    for row in conn.execute("""
+            SELECT partner_country AS code,
+                   SUM(CASE WHEN lower(direction) IN ('e','export') THEN amount_usd ELSE 0 END) AS export_usd,
+                   SUM(CASE WHEN lower(direction) IN ('i','import') THEN amount_usd ELSE 0 END) AS import_usd,
+                   SUM(amount_usd) AS usd, COUNT(*) AS records,
+                   MIN(month) AS first, MAX(month) AS last
+            FROM trade_records
+            WHERE entity_id = ? AND transit_flag = 0 AND amount_usd > 0 AND partner_country <> ''
+            GROUP BY partner_country ORDER BY usd DESC LIMIT ?""",
+                       (ent["entity_id"], limit)):
+        lab = _label(conn, "countries", "code", row["code"])
+        partners.append({"code": row["code"], "label": lab["label"], "label_en": lab["label_en"], "label_vi": lab["label_vi"],
+                         "usd": round(row["usd"], 2), "export_usd": round(row["export_usd"], 2),
+                         "import_usd": round(row["import_usd"], 2), "records": row["records"],
+                         "first": row["first"], "last": row["last"],
+                         "direction": ("both" if row["export_usd"] and row["import_usd"]
+                                       else ("export" if row["export_usd"] else "import"))})
+    buyers = []
+    for row in conn.execute("""
+            SELECT b.buyer_id, b.name, b.city, b.state, b.country, b.country_code,
+                   SUM(r.amount_usd) AS usd, COUNT(*) AS bls,
+                   MIN(r.declaration_date) AS first, MAX(r.declaration_date) AS last
+            FROM bl_records r JOIN buyers b ON b.buyer_id = r.importer_id
+            WHERE r.entity_id = ?
+            GROUP BY b.buyer_id ORDER BY usd DESC LIMIT ?""",
+                       (ent["entity_id"], limit)):
+        buyers.append({"buyer_id": row["buyer_id"], "name": row["name"], "city": row["city"],
+                       "state": row["state"], "country": row["country"],
+                       "country_code": row["country_code"], "usd": round(row["usd"] or 0, 2),
+                       "bls": row["bls"], "first": row["first"], "last": row["last"]})
+    agg = conn.execute(
+        """
+        SELECT COALESCE(SUM(amount_usd), 0) AS total_usd,
+               COUNT(DISTINCT month) AS months,
+               MIN(month) AS first_month,
+               MAX(month) AS last_month
+          FROM trade_records
+         WHERE entity_id = ?
+        """,
+        (ent["entity_id"],),
+    ).fetchone()
+    return {
+        "center": {"uid": ent["uid"], "name": ent["legal_name"] or ent["name"],
+                   "english_name": ent["english_name"], "country_code": ent["country_code"],
+                   "province": ent["province"], "industry": ent["industry"],
+                   "data_status": ent["data_status"],
+                   "total_usd": round(float(agg["total_usd"] or 0), 2),
+                   "months": int(agg["months"] or 0),
+                   "first_month": agg["first_month"], "last_month": agg["last_month"]},
+        "partners": partners, "buyers": buyers,
+        "note": "edges are observed trade flows, not ownership or contracts",
+    }
+
+
+def report(conn, entity_uid):
+    """A deterministic intelligence report: facts, findings, hypotheses, gaps."""
+    ent = conn.execute(
+        "SELECT * FROM entities WHERE uid = ?", (entity_uid,)).fetchone()
+    if ent is None:
+        return None
+    prof = entity(conn, entity_uid)
+    net = network(conn, entity_uid)
+    rows = conn.execute("""
+        SELECT month, SUM(amount_usd) AS usd FROM trade_records
+        WHERE entity_id = ? AND transit_flag = 0 AND amount_usd > 0
+        GROUP BY month ORDER BY month""", (ent["entity_id"],)).fetchall()
+    values = [r["usd"] for r in rows]
+    months = len(values)
+    total = sum(values)
+    first, last = (rows[0]["month"], rows[-1]["month"]) if rows else (None, None)
+    yoy = None
+    by_month = {r["month"]: r["usd"] for r in rows}
+    if last:
+        def ytd(year, upto):
+            return sum(v for m, v in by_month.items()
+                       if m[:4] == str(year) and m[5:] <= upto)
+        y = int(last[:4])
+        cur, prev = ytd(y, last[5:]), ytd(y - 1, last[5:])
+        if prev > 0:
+            yoy = round(100.0 * (cur - prev) / prev, 1)
+
+    facts = [
+        {"k": "identity", "value": prof["identity_status"]},
+        {"k": "data", "value": prof["data_status"]},
+        {"k": "months", "value": (prof.get("coverage") or {}).get("months_with_data", months)},
+        {"k": "period", "value": [first, last]},
+        {"k": "total_usd", "value": round(total, 2)},
+    ]
+    findings = []
+    if months:
+        findings.append({"k": "avg_month", "value": round(total / months, 2)})
+        findings.append({"k": "peak_month",
+                         "value": rows[values.index(max(values))]["month"],
+                         "usd": round(max(values), 2)})
+        if yoy is not None:
+            findings.append({"k": "yoy", "value": yoy})
+    partners = net["partners"][:5]
+    if partners:
+        top = partners[0]
+        findings.append({"k": "top_partner", "value": top["label_en"] or top["label"],
+                         "share": round(100.0 * top["usd"] / total, 1) if total else 0})
+        findings.append({"k": "partner_count", "value": len(net["partners"])})
+    products = prof.get("products") or []
+    if products:
+        findings.append({"k": "top_product", "value": products[0]["label_en"] or products[0]["label"],
+                         "share": products[0]["share_pct"]})
+
+    hypotheses = []
+    if len(values) >= 6:
+        recent = values[-3:]
+        base = values[-6:-3]
+        if base and sum(base):
+            trend = 100.0 * (sum(recent) - sum(base)) / sum(base)
+            hypotheses.append({"k": "trend", "value": round(trend, 1)})
+    if partners and total:
+        share = 100.0 * partners[0]["usd"] / total
+        if share >= 30:
+            hypotheses.append({"k": "concentration", "value": round(share, 1),
+                               "country": partners[0]["label_en"] or partners[0]["label"]})
+    if net["buyers"]:
+        top_buyer = net["buyers"][0]
+        buyer_total = sum(b["usd"] for b in net["buyers"]) or 1
+        hypotheses.append({"k": "buyer_share", "value": round(100.0 * top_buyer["usd"] / buyer_total, 1),
+                           "name": top_buyer["name"]})
+
+    gaps = []
+    if not months:
+        gaps.append({"k": "no_trade"})
+    if months and months < 12:
+        gaps.append({"k": "short_history", "value": months})
+    if not net["buyers"]:
+        gaps.append({"k": "no_bl"})
+    gaps.append({"k": "synthetic"})
+    if prof["identity_status"] != "verified":
+        gaps.append({"k": "identity_unverified"})
+
+    recommendations = []
+    if partners:
+        recommendations.append({"k": "expand", "country": partners[0]["label_en"] or partners[0]["label"]})
+    if len(net["partners"]) >= 5:
+        recommendations.append({"k": "diversify"})
+    if not net["buyers"]:
+        recommendations.append({"k": "evidence"})
+    recommendations.append({"k": "verify"})
+
+    return {"uid": ent["uid"], "name": prof["legal_name"] or prof["name"],
+            "english_name": prof.get("english_name"),
+            "country_code": ent["country_code"], "industry": ent["industry"],
+            "province": ent["province"],
+            "identity_status": prof["identity_status"], "data_status": prof["data_status"],
+            "period": [first, last], "facts": facts, "findings": findings,
+            "hypotheses": hypotheses, "recommendations": recommendations, "gaps": gaps,
+            "products": products[:4], "partners": partners,
+            "sources": prof.get("sources") or []}
 
 def shipments(conn, uid):
     """Bill-of-lading evidence for one entity: buyers, lanes and recent documents."""
