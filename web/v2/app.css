@@ -576,3 +576,63 @@ tbody tr:nth-child(even) td{background:#FBFDFE}
 .card:has(> .identity) .identity .btn:hover{background:rgba(255,255,255,.18)}
 .card:has(> .identity) .identity .btn.primary{background:#fff;color:#123955;border-color:#fff}
 .card:has(> .identity) .identity .mono{color:#CFE3F2}
+
+/* ===== Motion & micro-interaction system ===== */
+@keyframes gti-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes gti-draw{to{stroke-dashoffset:0}}
+@keyframes gti-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes gti-ping{0%{transform:scale(.55);opacity:.55}70%{transform:scale(2.4);opacity:0}100%{transform:scale(2.4);opacity:0}}
+@keyframes gti-flow{to{stroke-dashoffset:-100}}
+@keyframes gti-shimmer{to{background-position:-200% 0}}
+
+.arc-flow{stroke:#FFB37A;stroke-dasharray:4 96;stroke-linecap:round;opacity:.95}
+.origin-pulse{fill:#F2914F;opacity:.5;transform-box:fill-box;transform-origin:center}
+.dot-ping{fill:#7FE0D6;opacity:.45;transform-box:fill-box;transform-origin:center}
+
+.card{transition:box-shadow .22s ease,border-color .22s ease,transform .22s ease}
+.card:hover{box-shadow:0 12px 30px rgba(16,42,67,.10);border-color:#D9E6F1;transform:translateY(-1px)}
+.bk{transition:background .25s ease}
+.bk:hover{background:rgba(255,255,255,.04)}
+.nav-item{position:relative;transition:background .18s ease,color .18s ease}
+.nav-item.on::after{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;
+  background:linear-gradient(180deg,#4FC3F7,#14A6A0);box-shadow:0 0 12px rgba(79,195,247,.55)}
+tbody tr{transition:background .15s ease}
+tbody tr:hover td{background:#F1F7FC}
+th{position:sticky;top:0;z-index:2}
+.skel{background:linear-gradient(90deg,#EEF3F7 25%,#F8FBFD 37%,#EEF3F7 63%);background-size:200% 100%}
+.area-in{animation:gti-rise .8s ease both}
+
+@media (prefers-reduced-motion: no-preference){
+  .card,.page-head,.intel-band{animation:gti-rise .48s cubic-bezier(.22,.61,.36,1) both}
+  .card:nth-child(2){animation-delay:.05s}
+  .card:nth-child(3){animation-delay:.10s}
+  .card:nth-child(4){animation-delay:.15s}
+  .card:nth-child(5){animation-delay:.20s}
+  .flow-line{stroke-dasharray:100;stroke-dashoffset:100;animation:gti-draw 1.25s cubic-bezier(.3,.7,.3,1) forwards}
+  .bar-track i{transform-origin:left center;animation:gti-grow .85s cubic-bezier(.22,.61,.36,1) both}
+  .arc-flow{animation:gti-flow 3.6s linear infinite}
+  .origin-pulse{animation:gti-ping 3.2s ease-out infinite}
+  .origin-pulse.p2{animation-delay:1.6s}
+  .dot-ping{animation:gti-ping 4.2s ease-out infinite}
+  .skel{animation:gti-shimmer 1.5s linear infinite}
+  .bk-val{animation:gti-rise .5s ease both}
+}
+@media (prefers-reduced-motion: reduce){
+  .arc-flow{display:none}
+}
+
+@keyframes gti-drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-46px,26px,0) scale(1.12)}}
+@keyframes gti-sheen{0%{background-position:-140% 0}55%{background-position:180% 0}100%{background-position:180% 0}}
+.band-glow{animation:gti-drift 22s ease-in-out infinite alternate}
+.bk-val{background:linear-gradient(100deg,#FFFFFF 0%,#FFFFFF 38%,#BFE4FF 50%,#FFFFFF 62%,#FFFFFF 100%);
+  background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:gti-sheen 2.6s ease-out .15s both}
+.bk:hover .bk-val{animation:gti-sheen 1.8s ease-out both}
+@media (prefers-reduced-motion: reduce){
+  .band-glow{animation:none}
+  .bk-val{animation:none;background:none;color:#fff;-webkit-text-fill-color:#fff}
+}
+
+@supports not ((-webkit-background-clip: text) or (background-clip: text)){
+  .bk-val{color:#fff;background:none;-webkit-text-fill-color:#fff}
+}

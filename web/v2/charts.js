@@ -94,8 +94,9 @@
     rows.forEach((r) => {
       const row = document.createElement("div");
       row.className = "bar-row";
+      row.style.setProperty("--i", host.children.length);
       row.innerHTML = `<span class="bar-label" title="${r.label}">${r.label}</span>
-        <span class="bar-track"><i style="width:${Math.max(2, (100 * (r.value || 0)) / max)}%"></i></span>
+        <span class="bar-track"><i style="width:${Math.max(2, (100 * (r.value || 0)) / max)}%;animation-delay:${(host.children.length * 0.05).toFixed(2)}s"></i></span>
         <span class="bar-val">${opts.count ? nfmt(r.value) : (opts.percent ? pct(r.value) : money(r.value))}</span>`;
       host.appendChild(row);
     });
@@ -197,18 +198,30 @@ function map(host, rows, opts = {}) {
       const lift = Math.min(130, dist * 0.34);
       const cx = (o[0] + x) / 2 - (dy / dist) * lift;
       const cy = (o[1] + y) / 2 + (dx / dist) * lift;
+      const d = "M" + o[0].toFixed(1) + " " + o[1].toFixed(1) + "Q" + cx.toFixed(1) + " " + cy.toFixed(1) +
+        " " + x.toFixed(1) + " " + y.toFixed(1);
+      const wgt = (1.0 + 2.4 * Math.sqrt(weight)).toFixed(2);
       arcs.appendChild(el("path", {
-        d: "M" + o[0].toFixed(1) + " " + o[1].toFixed(1) + "Q" + cx.toFixed(1) + " " + cy.toFixed(1) +
-           " " + x.toFixed(1) + " " + y.toFixed(1),
-        class: "arc",
-        "stroke-width": (1.0 + 2.4 * Math.sqrt(weight)).toFixed(2),
-        style: "opacity:" + (0.38 + 0.5 * Math.sqrt(weight)).toFixed(2),
+        d, class: "arc", "stroke-width": wgt,
+        style: "opacity:" + (0.32 + 0.42 * Math.sqrt(weight)).toFixed(2),
+      }));
+      arcs.appendChild(el("path", {
+        d, class: "arc arc-flow", "pathLength": 100, "stroke-width": wgt,
+        style: "animation-delay:" + (0.4 + idx * 0.45).toFixed(2) + "s",
       }));
     }
 
     const rad = 2.2 + 7 * Math.sqrt(weight);
     dots.appendChild(el("circle", { cx: x, cy: y, r: rad + 4.5, class: "dot-halo" }));
-    dots.appendChild(el("circle", { cx: x, cy: y, r: rad, class: "dot" }));
+    dots.appendChild(el("circle", {
+      cx: x, cy: y, r: Math.max(3.2, rad), class: "dot-ping",
+      style: "animation-delay:" + (idx * 0.35).toFixed(2) + "s",
+    }));
+    const dot = el("circle", { cx: x, cy: y, r: rad, class: "dot" });
+    const tt = document.createElementNS("http://www.w3.org/2000/svg", "title");
+    tt.textContent = (r.label || r.code) + " · " + (r.value != null ? Math.round(r.value).toLocaleString("en-US") : "");
+    dot.appendChild(tt);
+    dots.appendChild(dot);
 
     if (idx < (opts.labelTop == null ? 8 : opts.labelTop)) {
       const crowded = placed.some((q) => Math.abs(q[0] - x) < 34 && Math.abs(q[1] - y) < 17);
@@ -220,6 +233,8 @@ function map(host, rows, opts = {}) {
   });
 
   if (o) {
+    dots.appendChild(el("circle", { cx: o[0], cy: o[1], r: 7, class: "origin-pulse" }));
+    dots.appendChild(el("circle", { cx: o[0], cy: o[1], r: 6, class: "origin-pulse p2" }));
     dots.appendChild(el("circle", { cx: o[0], cy: o[1], r: 9, class: "origin-halo" }));
     dots.appendChild(el("circle", { cx: o[0], cy: o[1], r: 4, class: "origin-dot" }));
   }

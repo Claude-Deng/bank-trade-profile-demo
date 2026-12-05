@@ -227,6 +227,29 @@
     GR: [22, 39], CZ: [15, 50], RO: [25, 46], HU: [19, 47], IL: [35, 31], QA: [51, 25], KW: [48, 29],
   };
 
+  function fmtKpi(v, f) {
+    if (f === "money") return "$" + Math.round(v).toLocaleString("en-US");
+    return Math.round(v).toLocaleString("en-US");
+  }
+
+  function countUp() {
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.querySelectorAll("#band-kpis .bk-val").forEach((el) => {
+      const target = parseFloat(el.dataset.n || "0");
+      if (!isFinite(target) || reduce) return;
+      const fmt = el.dataset.f || "int";
+      const dur = 850;
+      const t0 = performance.now();
+      const tick = (now) => {
+        const p = Math.min(1, (now - t0) / dur);
+        const e = 1 - Math.pow(1 - p, 3);
+        el.textContent = fmtKpi(target * e, fmt);
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
   async function renderDashboard(view) {
     const d0 = state._lastDash || null;
     view.innerHTML = `
@@ -282,17 +305,18 @@
     });
     const t = d.totals;
     const kpis = [
-      { k: T("dash.kpi.entities"), v: num(t.entities), s: T("dash.kpi.entities.sub", { n: num(t.entities_with_trade) }) },
-      { k: T("dash.kpi.value"), v: money(t.value_usd), s: T("dash.kpi.value.sub", { a: t.first_month, b: t.last_month }) },
-      { k: T("dash.kpi.records"), v: num(t.trade_records), s: T("dash.kpi.records.sub", { n: num(t.relationships) }) },
-      { k: T("dash.kpi.countries"), v: num(t.partner_countries), s: T("dash.kpi.countries.sub", { n: num(t.countries) }) },
+      { k: T("dash.kpi.entities"), v: num(t.entities), n: t.entities, f: "int", s: T("dash.kpi.entities.sub", { n: num(t.entities_with_trade) }) },
+      { k: T("dash.kpi.value"), v: money(t.value_usd), n: t.value_usd, f: "money", s: T("dash.kpi.value.sub", { a: t.first_month, b: t.last_month }) },
+      { k: T("dash.kpi.records"), v: num(t.trade_records), n: t.trade_records, f: "int", s: T("dash.kpi.records.sub", { n: num(t.relationships) }) },
+      { k: T("dash.kpi.countries"), v: num(t.partner_countries), n: t.partner_countries, f: "int", s: T("dash.kpi.countries.sub", { n: num(t.countries) }) },
     ];
     const money0 = (v) => "$" + (v / 1e9).toFixed(2) + "B";
 
     $("#band-kpis").innerHTML = kpis.map((x) => `
         <div class="bk"><div class="bk-lab">${esc(x.k)}</div>
-          <div class="bk-val">${esc(x.v)}</div>
+          <div class="bk-val" data-n="${x.n}" data-f="${x.f}">${esc(x.v)}</div>
           <div class="bk-note">${esc(x.s)}</div></div>`).join("");
+    countUp();
 
     $("#dash-body").innerHTML = `
       <div class="grid g2" style="margin-bottom:14px">
