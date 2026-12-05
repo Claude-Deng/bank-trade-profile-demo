@@ -21,6 +21,7 @@ All figures are synthetic demo data (`data_status = synthetic`).
 from __future__ import annotations
 
 import sqlite3
+import collections
 from datetime import date
 
 # thresholds kept in one place so the demo text and the rules cannot drift
@@ -168,16 +169,35 @@ def _suppliers(conn, eid: str):
 def _alternative_suppliers(conn, eid: str, used: set[str], chapter: str, limit: int = 3):
     """Counterparties that already supply the same HS chapter to other demo companies."""
     return _rows(conn, """
+        WITH dom AS (
+            SELECT c.uid AS uid, t.hs_chapter AS ch, SUM(t.amount_usd) AS v
+            FROM trade_records t
+            JOIN entities c ON c.uid = t.partner_entity_uid
+            WHERE c.entity_type = 'counterparty' AND lower(t.direction) IN ('i','import')
+              AND t.hs_chapter <> ''
+            GROUP BY c.uid, t.hs_chapter
+        ), main AS (
+            SELECT uid, ch FROM dom d
+            WHERE v = (SELECT MAX(v) FROM dom x WHERE x.uid = d.uid)
+        )
         SELECT c.legal_name AS name, c.country_code, c.uid,
                COUNT(DISTINCT t.entity_id) AS users, SUM(t.amount_usd) AS value
         FROM trade_records t
         JOIN entities c ON c.uid = t.partner_entity_uid
-        WHERE c.entity_type = 'counterparty' AND t.hs_chapter = ?
+        JOIN main m ON m.uid = c.uid
+        WHERE c.entity_type = 'counterparty' AND t.hs_chapter = ? AND m.ch = ?
           AND lower(t.direction) IN ('i', 'import') AND t.entity_id <> ?
         GROUP BY c.uid
         ORDER BY users DESC, value DESC
         LIMIT ?
-    """, (chapter, eid, limit + len(used) + 3))
+    """, (chapter, chapter, eid, limit + len(used) + 3))
+
+
+def _top_country(rows) -> str:
+    if not rows:
+        return ""
+    counts = collections.Counter(a["country_code"] for a in rows)
+    return counts.most_common(1)[0][0]
 
 
 def _country_active(conn, eid: str, code: str, since: str) -> dict:
@@ -371,6 +391,14 @@ def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
             ORDER BY amount_usd DESC LIMIT 1
         """, (eid, top["uid"]))
         chapter = chapter_row["hs_chapter"] if chapter_row else ""
+        if not chapter:
+            fb = _one(conn, """
+                SELECT hs_chapter FROM trade_records
+                WHERE entity_id = ? AND lower(direction) IN ('i','import')
+                  AND hs_chapter <> '' AND amount_usd > 0
+                GROUP BY hs_chapter ORDER BY SUM(amount_usd) DESC LIMIT 1
+            """, (eid,))
+            chapter = fb["hs_chapter"] if fb else ""
         used = {s["uid"] for s in suppliers}
         alts = [a for a in _alternative_suppliers(conn, eid, used, chapter) if a["uid"] not in used][:3]
         items.append({
@@ -383,7 +411,7 @@ def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
                                        "share": share, "value": float(top["value"]), "n": len(suppliers)}),
                 ("ev.supplier_total", {"value": supplier_total}),
             ] + ([("ev.alt_suppliers", {"n": len(alts),
-                                       "names": ", ".join(a["name"] for a in alts)})] if alts else []),
+                                       "market": _top_country(alts)})] if alts else []),
             "finding": (("finding.supplier_substitution" if alts else "finding.supplier_single"),
                         {"supplier": top["name"], "share": share, "n": len(alts),
                          "market": top["country_code"]}),
