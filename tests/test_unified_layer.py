@@ -248,9 +248,16 @@ def test_every_vn_row_has_six_digit_hs(world):
 
 
 def test_chinese_rows_have_fx(world):
+    # rows excluded from the derivation are explicitly marked, not silently empty
     missing = world.execute(
-        "SELECT COUNT(*) FROM trade_records WHERE country_code='CN' AND fx_rate IS NULL").fetchone()[0]
-    assert missing <= 10          # only the invalid (zero / negative) rows may stay empty
+        """SELECT COUNT(*) FROM trade_records
+           WHERE country_code='CN' AND fx_rate IS NULL
+             AND COALESCE(fx_rate_source, '') <> 'excluded_from_derivation'""").fetchone()[0]
+    assert missing <= 10
+    marked = world.execute(
+        """SELECT COUNT(*) FROM trade_records
+           WHERE country_code='CN' AND fx_rate_source='excluded_from_derivation'""").fetchone()[0]
+    assert marked > 0
 
 
 def test_bill_of_lading_ports_all_resolve(world):

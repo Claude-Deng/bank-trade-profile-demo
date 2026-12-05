@@ -100,20 +100,60 @@ def provenance(conn, entity_id):
     row = conn.execute(
         """SELECT
              COUNT(*) AS trade_rows,
+             SUM(CASE WHEN LENGTH(COALESCE(t.hs_code, '')) = 6 THEN 1 ELSE 0 END) AS six_digit,
+             SUM(CASE WHEN LENGTH(COALESCE(t.hs_code, '')) = 4 THEN 1 ELSE 0 END) AS four_digit,
+             SUM(CASE WHEN LENGTH(COALESCE(t.hs_code, '')) = 2 THEN 1 ELSE 0 END) AS two_digit,
+             SUM(CASE WHEN LENGTH(COALESCE(t.hs_code, '')) NOT IN (2, 4, 6) THEN 1 ELSE 0 END) AS other_digit,
              SUM(CASE WHEN t.hs_code_status = 'source_verified' THEN 1 ELSE 0 END) AS hs_verified,
              SUM(CASE WHEN t.hs_code_status = 'synthetic_inferred' THEN 1 ELSE 0 END) AS hs_synthetic,
              SUM(CASE WHEN t.hs_code_status = 'unknown' OR t.hs_code_status IS NULL THEN 1 ELSE 0 END) AS hs_unknown,
              SUM(CASE WHEN t.hs_code_status = 'transformed' THEN 1 ELSE 0 END) AS hs_transformed,
              SUM(CASE WHEN t.fx_rate_source = 'implied_monthly' THEN 1 ELSE 0 END) AS fx_implied,
+             SUM(CASE WHEN t.fx_rate_source = 'excluded_from_derivation' THEN 1 ELSE 0 END) AS fx_excluded,
              SUM(CASE WHEN t.original_hs_code IS NOT NULL AND t.original_hs_code <> '' THEN 1 ELSE 0 END) AS hs_with_original
            FROM trade_records t
            WHERE t.entity_id = ?""", (ent["entity_id"],)).fetchone()
 
     total = int(row["trade_rows"] or 0)
+    six, four, two, other = (int(row[k] or 0) for k in
+                             ("six_digit", "four_digit", "two_digit", "other_digit"))
     verified = int(row["hs_verified"] or 0)
     synthetic = int(row["hs_synthetic"] or 0)
     unknown = int(row["hs_unknown"] or 0)
     transformed = int(row["hs_transformed"] or 0)
+
+    lengths = []
+    if six:
+        lengths.append("6")
+    if four:
+        lengths.append("4")
+    if two:
+        lengths.append("2")
+    if other:
+        lengths.append("other")
+
+    if total == 0:
+        key = "no_trade"
+    elif len(lengths) > 1:
+        key = "mixed"
+    elif lengths == ["6"] and verified == total:
+        key = "verified"
+    elif lengths == ["6"] and synthetic == total:
+        key = "simulated"
+    elif lengths == ["6"] and unknown == total:
+        key = "unverified"
+    elif lengths == ["6"]:
+        key = "simulated"
+    else:
+        key = "unverified"
+
+    label = {
+        "no_trade": "no trade data",
+        "verified": "6-digit (verified)",
+        "simulated": "6-digit (simulated)",
+        "mixed": "mixed granularity",
+        "unverified": "unverified classification",
+    }[key]
 
     ident = conn.execute(
         """SELECT verification_status, COUNT(*) AS n
@@ -126,6 +166,11 @@ def provenance(conn, entity_id):
     share = lambda n: round(100.0 * n / total, 1) if total else 0.0
     return {
         "trade_rows": total,
+        "hs_six_digit_rows": six,
+        "hs_four_digit_rows": four,
+        "hs_two_digit_rows": two,
+        "hs_other_length_rows": other,
+        "hs_distinct_lengths": lengths,
         "hs_verified_rows": verified,
         "hs_synthetic_rows": synthetic,
         "hs_unknown_rows": unknown,
@@ -134,10 +179,13 @@ def provenance(conn, entity_id):
         "hs_verified_share_pct": share(verified),
         "hs_synthetic_share_pct": share(synthetic),
         "hs_unknown_share_pct": share(unknown),
+        "hs_six_digit_share_pct": share(six),
+        "hs_original_share_pct": share(int(row["hs_with_original"] or 0)),
         "hs_evidence_coverage_pct": share(verified + transformed),
-        "hs_granularity": "6-digit (simulated)" if total and synthetic == total else (
-            "6-digit (mixed)" if synthetic else ("no trade" if not total else "6-digit")),
+        "hs_granularity": label,
+        "hs_granularity_key": key,
         "fx_implied_rows": int(row["fx_implied"] or 0),
+        "fx_excluded_rows": int(row["fx_excluded"] or 0),
         "identity_status_counts": ident_counts,
         "identity_verified_rows": verified_ident,
         "identity_other_rows": max(0, ident_total - verified_ident),

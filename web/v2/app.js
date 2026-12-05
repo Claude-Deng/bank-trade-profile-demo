@@ -732,10 +732,13 @@
     provRow.style.marginTop = "10px";
     provRow.style.display = hasRel ? "" : "none";
     provRow.style.marginTop = "6px";
+    const gkey = prov.hs_granularity_key || "unverified";
+    const nameStatus = (e.name_translation_status || "legacy_unverified");
     provRow.textContent = [
-      T("prov.hs", { value: prov.hs_granularity || "—" }),
+      T("prov.hs." + gkey, { value: prov.hs_granularity || "—" }),
       T("prov.hs_rows", { n: num(prov.hs_synthetic_rows || 0) }),
       T("prov.fx", { n: num(prov.fx_implied_rows || 0) }),
+      T("prov.name", { value: T("prov.name." + nameStatus) }),
     ].join(" · ");
     $("#eprods").closest(".card").appendChild(provRow);
   }

@@ -265,7 +265,7 @@ def _story_entity(conn, story, cp, buyers):
         """UPDATE entities
            SET display_name_en = COALESCE(display_name_en, english_name),
                name_translation_status = CASE WHEN english_name IS NOT NULL
-                   THEN 'source_declared' ELSE name_translation_status END,
+                   THEN 'demo_curated' ELSE name_translation_status END,
                data_status = COALESCE(data_status, 'synthetic')
            WHERE entity_id = ?""", (eid,))
 

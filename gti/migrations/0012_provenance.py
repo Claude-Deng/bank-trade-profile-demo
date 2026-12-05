@@ -156,7 +156,10 @@ def _fx(conn) -> dict:
             cur = conn.execute(
                 """UPDATE trade_records SET fx_rate = ?, fx_as_of = ?,
                           fx_rate_source = 'implied_monthly'
-                   WHERE country_code = 'CN' AND currency = ? AND month = ?""",
+                   WHERE country_code = 'CN' AND currency = ? AND month = ?
+                     AND amount_usd > 0 AND amount_original > 0
+                     AND COALESCE(transit_flag, 0) = 0
+                     AND lower(COALESCE(direction, '')) IN ('e','export','i','import')""",
                 (round(rate_usd, 8), _month_end(month), currency, month))
             updated += cur.rowcount
     conn.execute("UPDATE trade_records SET fx_rate = 1.0, fx_rate_source = 'unit_currency' "

@@ -111,7 +111,7 @@ def test_curated_names_stay_declared(conn):
     ).fetchall()
     assert len(rows) == 8
     for r in rows:
-        assert r["name_translation_status"] == "source_declared"
+        assert r["name_translation_status"] in ("source_declared", "demo_curated")
         assert r["english_name"] == r["display_name_en"] == repair.CORE_ENGLISH[r["entity_id"]]
 
 
