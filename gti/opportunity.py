@@ -1,0 +1,441 @@
+"""Opportunity discovery — rule signals over the demo database.
+
+The point of this module is to keep the analysis honest:
+
+* every opportunity is derived from rows that exist in `demo.db`;
+* the text is produced from numbers the rules measured, never from a prompt;
+* a signal that the data cannot support is not emitted at all, and an entity with
+  no trade records gets a single explicit "insufficient data" item.
+
+Each opportunity carries five layers so the UI can keep them visibly apart:
+
+    evidence     verified facts (counts, dates, values read from the database)
+    finding      what the rule concluded from those facts
+    hypothesis   what still needs to be checked before anyone acts
+    action       a suggested next step, phrased as a step, not a promise
+    gaps         what evidence is missing
+
+All figures are synthetic demo data (`data_status = synthetic`).
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+
+# thresholds kept in one place so the demo text and the rules cannot drift
+TOP_PEER_MARKETS = 6
+MIN_PEER_VALUE = 1_500_000.0
+MIN_PEER_COUNT = 4
+YOUNG_MARKET_MONTHS = 9
+BUYER_IDLE_DAYS = 120
+CONCENTRATION_SHARE = 0.45
+SUPPLIER_SHARE = 0.45
+MAX_OPPORTUNITIES = 4
+
+
+def _rows(conn: sqlite3.Connection, sql: str, params=()) -> list[sqlite3.Row]:
+    cur = conn.execute(sql, params)
+    cur.row_factory = sqlite3.Row
+    return cur.fetchall()
+
+
+def _one(conn, sql, params=()):
+    rows = _rows(conn, sql, params)
+    return rows[0] if rows else None
+
+
+def _months_between(a: str, b: str) -> int:
+    ya, ma = int(a[:4]), int(a[5:7])
+    yb, mb = int(b[:4]), int(b[5:7])
+    return (yb - ya) * 12 + (mb - ma)
+
+
+def _shift(month: str, months: int) -> str:
+    y, m = int(month[:4]), int(month[5:7])
+    m += months
+    while m <= 0:
+        m += 12
+        y -= 1
+    while m > 12:
+        m -= 12
+        y += 1
+    return "%04d-%02d" % (y, m)
+
+
+def _entity(conn, uid: str):
+    return _one(conn, "SELECT * FROM entities WHERE uid = ?", (uid,))
+
+
+def _latest_month(conn) -> str:
+    row = _one(conn, "SELECT MAX(month) AS m FROM trade_records WHERE transit_flag = 0")
+    return row["m"] if row and row["m"] else "2025-12"
+
+
+def _window(conn, eid: str, latest: str):
+    """Last 12 months and the 12 before that, for one entity."""
+    start = _shift(latest, -11)
+    prev_start = _shift(latest, -23)
+    prev_end = _shift(latest, -12)
+    row = _one(conn, """
+        SELECT
+          SUM(CASE WHEN month >= ? THEN amount_usd ELSE 0 END) AS last12,
+          SUM(CASE WHEN month >= ? AND month <= ? THEN amount_usd ELSE 0 END) AS prev12,
+          COUNT(DISTINCT CASE WHEN month >= ? THEN month END) AS months,
+          MIN(month) AS first_month,
+          MAX(month) AS last_month
+        FROM trade_records
+        WHERE entity_id = ? AND transit_flag = 0 AND amount_usd > 0
+          AND lower(direction) IN ('e', 'export')
+    """, (start, prev_start, prev_end, start, eid))
+    return row, start
+
+
+def _months_with_data(conn, eid: str) -> int:
+    row = _one(conn, "SELECT COUNT(DISTINCT month) AS n FROM trade_records WHERE entity_id = ?", (eid,))
+    return int(row["n"] or 0)
+
+
+def _markets(conn, eid: str, start: str):
+    return _rows(conn, """
+        SELECT partner_country AS code,
+               SUM(CASE WHEN month >= ? THEN amount_usd ELSE 0 END) AS last12,
+               SUM(amount_usd) AS total,
+               COUNT(DISTINCT month) AS months,
+               MIN(month) AS first_month,
+               MAX(month) AS last_month
+        FROM trade_records
+        WHERE entity_id = ? AND transit_flag = 0 AND amount_usd > 0
+          AND lower(direction) IN ('e', 'export') AND partner_country <> ''
+        GROUP BY partner_country
+        HAVING last12 > 0
+        ORDER BY last12 DESC
+    """, (start, eid))
+
+
+PEER_INDUSTRY = {
+    "Nội thất": "Gỗ và nội thất",
+    "May mặc": "Dệt may",
+    "Nông sản": "Gạo",
+}
+
+
+def _peer_markets(conn, industry: str, exclude_eid: str, months: int = 18):
+    return _rows(conn, """
+        SELECT t.partner_country AS code,
+               SUM(t.amount_usd) AS value,
+               COUNT(DISTINCT t.entity_id) AS peers
+        FROM trade_records t
+        JOIN entities e ON e.entity_id = t.entity_id
+        WHERE e.country_code = 'VN'
+          AND e.entity_id <> ? AND e.entity_id NOT LIKE 'CORE%'
+          AND t.direction = 'export' AND t.transit_flag = 0 AND t.amount_usd > 0
+          AND e.industry IN (?, ?)
+          AND t.month >= ?
+        GROUP BY t.partner_country
+        ORDER BY value DESC
+    """, (industry, PEER_INDUSTRY.get(industry, industry), exclude_eid,
+          _shift(_latest_month(conn), -(months - 1))))
+
+
+def _buyers(conn, eid: str):
+    return _rows(conn, """
+        SELECT b.name, b.country_code, COUNT(*) AS bls,
+               SUM(r.amount_usd) AS value,
+               MIN(r.declaration_date) AS first_date,
+               MAX(r.declaration_date) AS last_date
+        FROM bl_records r
+        JOIN buyers b ON b.buyer_id = r.importer_id
+        WHERE r.entity_id = ? AND r.amount_usd > 0
+        GROUP BY b.buyer_id
+        ORDER BY value DESC
+    """, (eid,))
+
+
+def _suppliers(conn, eid: str):
+    return _rows(conn, """
+        SELECT c.legal_name AS name, c.country_code, c.uid,
+               SUM(t.amount_usd) AS value, COUNT(*) AS rows
+        FROM trade_records t
+        JOIN entities c ON c.uid = t.partner_entity_uid
+        WHERE t.entity_id = ? AND lower(t.direction) IN ('i', 'import')
+          AND t.amount_usd > 0
+        GROUP BY c.uid
+        ORDER BY value DESC
+    """, (eid,))
+
+
+def _alternative_suppliers(conn, eid: str, used: set[str], chapter: str, limit: int = 3):
+    """Counterparties that already supply the same HS chapter to other demo companies."""
+    return _rows(conn, """
+        SELECT c.legal_name AS name, c.country_code, c.uid,
+               COUNT(DISTINCT t.entity_id) AS users, SUM(t.amount_usd) AS value
+        FROM trade_records t
+        JOIN entities c ON c.uid = t.partner_entity_uid
+        WHERE c.entity_type = 'counterparty' AND t.hs_chapter = ?
+          AND lower(t.direction) IN ('i', 'import') AND t.entity_id <> ?
+        GROUP BY c.uid
+        ORDER BY users DESC, value DESC
+        LIMIT ?
+    """, (chapter, eid, limit + len(used) + 3))
+
+
+def _country_active(conn, eid: str, code: str, since: str) -> dict:
+    row = _one(conn, """
+        SELECT SUM(amount_usd) AS v, COUNT(DISTINCT month) AS m
+        FROM trade_records
+        WHERE entity_id = ? AND partner_country = ? AND month >= ?
+          AND lower(direction) IN ('e', 'export') AND transit_flag = 0 AND amount_usd > 0
+    """, (eid, code, since))
+    return {"value": float(row["v"] or 0), "months": int(row["m"] or 0)}
+
+
+def _pct(part: float, whole: float) -> int:
+    if not whole:
+        return 0
+    return int(round(part * 100.0 / whole))
+
+
+def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
+    ent = _entity(conn, uid)
+    if ent is None:
+        return None
+    eid = ent["entity_id"]
+    own_last = _one(conn, "SELECT MAX(month) AS m FROM trade_records WHERE entity_id = ?",
+                    (eid,))
+    latest = (own_last["m"] if own_last and own_last["m"] else _latest_month(conn))
+    window, start = _window(conn, eid, latest)
+    months = int(window["months"] or 0)
+    last12 = float(window["last12"] or 0)
+    prev12 = float(window["prev12"] or 0)
+    first_month = window["first_month"]
+    last_month = window["last_month"]
+
+    items: list[dict] = []
+    markets = _markets(conn, eid, start) if months else []
+    market_codes = {m["code"] for m in markets}
+    total_market = sum(float(m["last12"]) for m in markets) or 1.0
+
+    buyers = _buyers(conn, eid) if months else []
+    suppliers = _suppliers(conn, eid) if months else []
+    supplier_total = sum(float(s["value"]) for s in suppliers) or 1.0
+
+    # ---------------------------------------------------------------- market growth
+    young = [m for m in markets if int(m["months"]) <= YOUNG_MARKET_MONTHS
+             and _months_between(m["first_month"], latest) < YOUNG_MARKET_MONTHS]
+    if young:
+        m = max(young, key=lambda r: float(r["last12"]))
+        share = _pct(float(m["last12"]), total_market)
+        items.append({
+            "code": "market_scale",
+            "type": "market_expansion",
+            "market": m["code"],
+            "score": float(m["last12"]),
+            "evidence": [
+                ("ev.market_first", {"market": m["code"], "month": m["first_month"], "months": int(m["months"])}),
+                ("ev.market_value", {"market": m["code"], "value": float(m["last12"]), "share": share}),
+                ("ev.total_export", {"value": last12, "months": months}),
+            ],
+            "finding": ("finding.market_scale", {"market": m["code"], "months": int(m["months"]), "share": share}),
+            "hypothesis": ("hyp.market_scale", {"market": m["code"]}),
+            "action": ("action.market_scale", {"market": m["code"]}),
+            "gaps": [
+                ("gap.no_contract", {"market": m["code"]}),
+                ("gap.synthetic", {}),
+            ],
+        })
+
+    # ---------------------------------------------------------------- market growth
+    grown = []
+    for m in markets:
+        prev = _one(conn, """
+            SELECT SUM(amount_usd) AS v FROM trade_records
+            WHERE entity_id = ? AND partner_country = ? AND month >= ? AND month <= ?
+              AND lower(direction) IN ('e','export') AND transit_flag = 0 AND amount_usd > 0
+        """, (eid, m["code"], _shift(start, -12), _shift(start, -1)))
+        prev_v = float(prev["v"] or 0)
+        if prev_v > 0:
+            after = float(m["last12"])
+            grown.append({"code": m["code"], "prev": prev_v, "last": after,
+                          "pct": round((after - prev_v) * 100.0 / prev_v, 1),
+                          "share": _pct(after, total_market)})
+    strong = [g for g in grown if g["pct"] >= 25 and g["share"] >= 8]
+    if strong:
+        g = max(strong, key=lambda r: r["last"] * r["pct"])
+        items.append({
+            "code": "market_growth",
+            "type": "market_expansion",
+            "market": g["code"],
+            "score": g["last"],
+            "evidence": [
+                ("ev.growth", {"market": g["code"], "prev": g["prev"], "last": g["last"], "pct": g["pct"]}),
+                ("ev.growth_share", {"market": g["code"], "share": g["share"],
+                                     "total": total_market}),
+            ],
+            "finding": ("finding.market_growth", {"market": g["code"], "pct": g["pct"], "share": g["share"]}),
+            "hypothesis": ("hyp.market_growth", {"market": g["code"]}),
+            "action": ("action.market_growth", {"market": g["code"]}),
+            "gaps": [("gap.demand", {"market": g["code"]}), ("gap.synthetic", {})],
+        })
+
+    # ---------------------------------------------------------------- whitespace
+    if markets:
+        peers = _peer_markets(conn, ent["industry"], eid)
+        candidates = [p for p in peers
+                      if p["code"] not in market_codes
+                      and float(p["value"]) >= MIN_PEER_VALUE
+                      and int(p["peers"]) >= MIN_PEER_COUNT][:TOP_PEER_MARKETS]
+        if candidates:
+            best = candidates[0]
+            items.append({
+                "code": "market_whitespace",
+                "type": "market_expansion",
+                "market": best["code"],
+                "score": float(best["value"]),
+                "evidence": [
+                    ("ev.whitespace_peers", {"market": best["code"], "peers": int(best["peers"]),
+                                             "value": float(best["value"]), "industry": ent["industry"]}),
+                    ("ev.company_absent", {"market": best["code"], "markets": len(markets)}),
+                    ("ev.alt_markets", {"n": len(candidates),
+                                         "markets": ", ".join(c["code"] for c in candidates[:4])}),
+                ],
+                "finding": ("finding.whitespace", {"market": best["code"], "industry": ent["industry"]}),
+                "hypothesis": ("hyp.whitespace", {"market": best["code"]}),
+                "action": ("action.whitespace", {"market": best["code"], "peers": int(best["peers"])}),
+                "gaps": [
+                    ("gap.peer_evidence", {"market": best["code"]}),
+                    ("gap.demand", {"market": best["code"]}),
+                    ("gap.synthetic", {}),
+                ],
+            })
+
+    # ---------------------------------------------------------------- buyer loss
+    idle = [b for b in buyers if b["last_date"] and
+            (date.fromisoformat(latest + "-28") - date.fromisoformat(b["last_date"])).days >= BUYER_IDLE_DAYS]
+    if idle:
+        b = idle[0]
+        active = _country_active(conn, eid, b["country_code"], _shift(latest, -5))
+        items.append({
+            "code": "buyer_replace",
+            "type": "buyer_opportunity",
+            "market": b["country_code"],
+            "score": float(b["value"]),
+            "evidence": [
+                ("ev.buyer_last", {"buyer": b["name"], "date": b["last_date"], "bls": int(b["bls"]),
+                                   "value": float(b["value"])}),
+                ("ev.market_still", {"market": b["country_code"], "value": active["value"],
+                                     "months": active["months"]}),
+                ("ev.buyers_n", {"n": len(buyers)}),
+            ],
+            "finding": ("finding.buyer_replace", {"buyer": b["name"], "market": b["country_code"]}),
+            "hypothesis": ("hyp.buyer_replace", {"buyer": b["name"]}),
+            "action": ("action.buyer_replace", {"market": b["country_code"]}),
+            "gaps": [
+                ("gap.no_contact", {"buyer": b["name"]}),
+                ("gap.no_reason", {"buyer": b["name"]}),
+                ("gap.synthetic", {}),
+            ],
+        })
+
+    # ---------------------------------------------------------------- concentration
+    if buyers and float(buyers[0]["value"]) / max(1.0, sum(float(b["value"]) for b in buyers)) >= CONCENTRATION_SHARE:
+        b = buyers[0]
+        total_b = sum(float(x["value"]) for x in buyers)
+        share = _pct(float(b["value"]), total_b)
+        items.append({
+            "code": "buyer_concentration",
+            "type": "buyer_opportunity",
+            "market": b["country_code"],
+            "score": float(b["value"]) * share / 100.0,
+            "evidence": [
+                ("ev.buyer_share", {"buyer": b["name"], "share": share, "value": float(b["value"]),
+                                    "n": len(buyers)}),
+                ("ev.buyer_total", {"value": total_b}),
+            ],
+            "finding": ("finding.buyer_concentration", {"buyer": b["name"], "share": share}),
+            "hypothesis": ("hyp.buyer_concentration", {"market": b["country_code"]}),
+            "action": ("action.buyer_concentration", {"market": b["country_code"]}),
+            "gaps": [
+                ("gap.no_contract", {"market": b["country_code"]}),
+                ("gap.synthetic", {}),
+            ],
+        })
+
+    # ---------------------------------------------------------------- supplier
+    if suppliers and float(suppliers[0]["value"]) / supplier_total >= SUPPLIER_SHARE:
+        top = suppliers[0]
+        share = _pct(float(top["value"]), supplier_total)
+        chapter_row = _one(conn, """
+            SELECT hs_chapter FROM trade_records
+            WHERE entity_id = ? AND lower(direction) IN ('i','import') AND partner_entity_uid = ?
+            ORDER BY amount_usd DESC LIMIT 1
+        """, (eid, top["uid"]))
+        chapter = chapter_row["hs_chapter"] if chapter_row else ""
+        used = {s["uid"] for s in suppliers}
+        alts = [a for a in _alternative_suppliers(conn, eid, used, chapter) if a["uid"] not in used][:3]
+        items.append({
+            "code": "supplier_substitution",
+            "type": "supply_chain",
+            "market": top["country_code"],
+            "score": float(top["value"]) * share / 100.0,
+            "evidence": [
+                ("ev.supplier_share", {"supplier": top["name"], "market": top["country_code"],
+                                       "share": share, "value": float(top["value"]), "n": len(suppliers)}),
+                ("ev.supplier_total", {"value": supplier_total}),
+            ] + ([("ev.alt_suppliers", {"n": len(alts),
+                                       "names": ", ".join(a["name"] for a in alts)})] if alts else []),
+            "finding": (("finding.supplier_substitution" if alts else "finding.supplier_single"),
+                        {"supplier": top["name"], "share": share, "n": len(alts),
+                         "market": top["country_code"]}),
+            "hypothesis": (("hyp.supplier_substitution" if alts else "hyp.supplier_single"),
+                           {"chapter": chapter, "market": top["country_code"]}),
+            "action": (("action.supplier_substitution" if alts else "action.supplier_single"),
+                       {"n": len(alts), "market": top["country_code"]}),
+            "gaps": [
+                ("gap.supplier_terms", {}),
+                ("gap.synthetic", {}),
+            ],
+        })
+
+    # ---------------------------------------------------------------- ordering
+    # One item per story so a loud buyer number cannot hide the market story and
+    # vice versa. Market first, then buyer, then supply; ties by score.
+    priority = {"market_scale": 0, "market_growth": 1, "buyer_replace": 2,
+                "supplier_substitution": 3, "buyer_concentration": 4,
+                "market_whitespace": 5}
+    codes = [i["code"] for i in items]
+    if "buyer_replace" in codes:
+        items = [i for i in items if i["code"] != "buyer_concentration"]
+    picked, seen = [], set()
+    for it in sorted(items, key=lambda x: (priority.get(x["code"], 9), -x["score"])):
+        group = "market" if it["code"].startswith("market") else (
+            "buyer" if it["code"].startswith("buyer") else "supply")
+        if group in seen:
+            continue
+        seen.add(group)
+        picked.append(it)
+    rest = sorted([i for i in items if i not in picked], key=lambda x: -x["score"])
+    items = (picked + rest)[:MAX_OPPORTUNITIES]
+    items.sort(key=lambda it: priority.get(it["code"], 9))
+    for i, it in enumerate(items, start=1):
+        it["id"] = "%s-opp-%d" % (eid, i)
+
+    return {
+        "entity": {
+            "uid": ent["uid"], "entity_id": ent["entity_id"],
+            "name": ent["legal_name"] or ent["entity_name"],
+            "english_name": ent["english_name"], "country_code": ent["country_code"],
+            "industry": ent["industry"], "province": ent["province"],
+            "data_status": ent["data_status"], "identity_status": ent["identity_status"],
+        },
+        "as_of": latest,
+        "coverage": {
+            "months": months, "last12_usd": last12, "prev12_usd": prev12,
+            "yoy_pct": (round((last12 - prev12) * 100.0 / prev12, 1) if prev12 else None),
+            "first_month": first_month, "last_month": last_month,
+            "months_with_data": _months_with_data(conn, eid),
+        },
+        "insufficient": months == 0,
+        "opportunities": items,
+        "note": "rules over synthetic demo data; no opportunity is inferred without a row",
+    }

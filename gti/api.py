@@ -6,7 +6,7 @@ demo keeps working while the country-aware model is built next to it.
 
 from fastapi import APIRouter, HTTPException, Query
 
-from gti import config, db, repo
+from gti import config, db, opportunity, repo
 
 router = APIRouter(prefix="/v1", tags=["v1"])
 
@@ -233,6 +233,19 @@ def v1_report(uid: str):
     conn = _conn()
     try:
         data = repo.report(conn, uid)
+    finally:
+        conn.close()
+    if not data:
+        raise HTTPException(status_code=404, detail="entity not found: %s" % uid)
+    return data
+
+
+@router.get("/entities/{uid}/opportunities")
+def v1_opportunities(uid: str):
+    """Rule-based opportunity discovery for one company (demo data)."""
+    conn = _conn()
+    try:
+        data = opportunity.discover(conn, uid)
     finally:
         conn.close()
     if not data:

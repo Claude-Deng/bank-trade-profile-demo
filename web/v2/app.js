@@ -44,6 +44,7 @@
     { id: "company", key: "nav.company", hash: "#/companies" },
     { id: "network", key: "nav.network", hash: "#/network", needs: true },
     { id: "report", key: "nav.report", hash: "#/report", needs: true },
+    { id: "opportunities", key: "nav.opp", hash: "#/opportunities", needs: true },
     { id: "coverage", key: "nav.coverage", hash: "#/coverage" },
   ];
   const ICONS = {
@@ -174,7 +175,7 @@
     const parts = h.split("/").filter(Boolean);
     if (!parts.length) return "dashboard";
     if (parts[0] === "entity") return "entity";
-    if (parts[0] === "network" || parts[0] === "report") {
+    if (parts[0] === "network" || parts[0] === "report" || parts[0] === "opportunities") {
       if (parts[1]) { state.uid = parts[1]; localStorage.setItem("gti.uid", parts[1]); }
       return parts[0];
     }
@@ -201,6 +202,11 @@
     if (page === "report") {
       if (!state.uid) { toast(T("nav.need")); location.hash = "#/companies"; return; }
       return renderReport(view, state.uid);
+    }
+    if (page === "opportunities") {
+      const uid = location.hash.split("/")[2] || state.uid;
+      if (!uid) { location.hash = "#/companies"; return; }
+      return renderOpportunities(view, uid);
     }
     if (page === "coverage") return renderCoverage(view);
     return renderDashboard(view);
@@ -509,6 +515,7 @@
           </div>
           <div class="right">
             <div style="display:flex;gap:8px">
+              <button class="btn ghost" id="go-opp">${esc(T("nav.opp"))}</button>
               <button class="btn ghost" id="go-net">${esc(T("nav.network"))}</button>
               <button class="btn dark" id="go-report">${esc(T("nav.report"))}</button>
             </div>
@@ -568,6 +575,7 @@
         </div>
       </div>`;
 
+    $("#go-opp").addEventListener("click", () => { location.hash = "#/opportunities/" + uid; });
     $("#go-net").addEventListener("click", () => { location.hash = "#/network"; });
     $("#go-report").addEventListener("click", () => { location.hash = "#/report"; });
 
@@ -769,6 +777,111 @@
     const items = list.map(fn).filter(Boolean);
     if (!items.length) return `<div class="sub">—</div>`;
     return `<ul>${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  }
+
+
+  /* ---------------- opportunities ---------------- */
+
+  async function renderOpportunities(view, uid) {
+    view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.loading"))}</div></div>`;
+    if (!state._lastDash) { try { state._lastDash = await get("/dashboard"); } catch (e) { /* picker falls back */ } }
+    let d;
+    try { d = await get("/entities/" + encodeURIComponent(uid) + "/opportunities"); } catch (err) {
+      view.innerHTML = `<div class="card"><div class="empty">${esc(String(err.message || err))}</div></div>`;
+      return;
+    }
+    try {
+    const e = d.entity || {};
+    const cov = d.coverage || {};
+    const opts = d.opportunities || [];
+    const MONEY = new Set(["value", "total", "prev", "last", "usd"]);
+    function fmtVars(ps) {
+      const out = {};
+      Object.keys(ps || {}).forEach((k) => {
+        const v = ps[k];
+        out[k] = (MONEY.has(k) && typeof v === "number") ? money(v)
+          : (k === "pct" && typeof v === "number") ? String(v)
+          : k === "share" && typeof v === "number" ? String(v) : v;
+      });
+      return out;
+    }
+    function tr(pair) { return T(pair[0], fmtVars(pair[1])); }
+
+    const card = (o) => `
+      <div class="opp-item" data-id="${esc(o.id)}">
+        <div class="top"><span class="tag ${o.type === "market_expansion" ? "findings" : o.type === "buyer_opportunity" ? "facts" : "hypo"}">${esc(T("opp.type." + o.type))}</span>
+          ${o.market ? `<b>${esc(o.market)}</b>` : ""}</div>
+        <div class="nm">${esc(tr(o.finding))}</div>
+      </div>`;
+
+    view.innerHTML = `
+      <div class="page-head">
+        <div><h1>${esc(T("opp.title"))}</h1><p class="sub">${esc(T("opp.sub"))}</p></div>
+        <div class="actions">
+          <select id="opp-pick" class="btn ghost"></select>
+          <button class="btn ghost" id="opp-back">${esc(T("common.back"))}</button>
+        </div>
+      </div>
+      <div class="card opp-head">
+        <div style="flex:1">
+          <div class="nm">${esc(e.name || uid)}</div>
+          <div class="meta">${esc(e.country_code || "")} · ${esc(e.industry || "")} · ${esc(e.province || "")}
+            · ${esc(T("opp.coverage", { m: cov.months_with_data || cov.months || 0, a: cov.first_month || "—", b: cov.last_month || "—" }))}</div>
+        </div>
+        <div class="meta" style="text-align:right">
+          <span class="badge warn dot">${esc(T("data." + (e.data_status || "synthetic")))}</span>
+          <div style="margin-top:6px">${esc(T("opp.as_of", { m: d.as_of || "—" }))}</div>
+        </div>
+      </div>
+      ${d.insufficient ? `<div class="card"><div class="empty" style="text-align:left">
+        <b>${esc(T("opp.insufficient"))}</b><div class="note" style="margin-top:8px">${esc(T("opp.insufficient.sub"))}</div></div></div>`
+      : `<div class="opp-wrap">
+          <div class="opp-list">${opts.map(card).join("") || `<div class="empty">${esc(T("opp.none"))}</div>`}</div>
+          <div class="card opp-detail" id="opp-detail"><div class="empty">${esc(T("opp.select"))}</div></div>
+        </div>`}`;
+
+    $("#opp-back").addEventListener("click", () => { location.hash = "#/entity/" + uid; });
+
+    const pick = $("#opp-pick");
+    if (pick) {
+      const core = ((state._lastDash || {}).featured || []).filter((f) => /^CORE/.test(f.entity_id || ""));
+      const rows = core.length ? core.map((f) => [f.uid, (f.entity_id || "") + " · " + (f.english_name || f.name || "")])
+        : ["01", "02", "03", "04", "05", "06", "07", "08"].map((n) => ["vn-core-" + n, "CORE" + n]);
+      pick.innerHTML = rows.map(([id, nm]) => `<option value="${esc(id)}" ${id === uid ? "selected" : ""}>${esc(nm)}</option>`).join("");
+      pick.addEventListener("change", () => { location.hash = "#/opportunities/" + pick.value; });
+    }
+
+
+    const show = (o) => {
+      const ev = o.evidence.map((p) => `<li>${esc(tr(p))}</li>`).join("");
+      const gaps = o.gaps.map((p) => `<li>${esc(tr(p))}</li>`).join("");
+      $("#opp-detail").innerHTML = `
+        <div class="opp-dhead">
+          <span class="tag ${o.type === "market_expansion" ? "findings" : o.type === "buyer_opportunity" ? "facts" : "hypo"}">${esc(T("opp.type." + o.type))}</span>
+          ${o.market ? `<b>${esc(o.market)}</b>` : ""}
+          <span class="badge mut">${esc(T("opp.scope"))}</span>
+        </div>
+        <div class="layers">
+          <section><h4><span class="tag facts">${esc(T("opp.layer.evidence"))}</span></h4><ul>${ev}</ul></section>
+          <section><h4><span class="tag findings">${esc(T("opp.layer.finding"))}</span></h4>
+            <p>${esc(tr(o.finding))}</p></section>
+          <section><h4><span class="tag hypo">${esc(T("opp.layer.hypothesis"))}</span></h4>
+            <p>${esc(tr(o.hypothesis))}</p></section>
+          <section><h4><span class="tag action">${esc(T("opp.layer.action"))}</span></h4>
+            <p>${esc(tr(o.action))}</p></section>
+          <section><h4><span class="tag gaps">${esc(T("opp.layer.gaps"))}</span></h4><ul>${gaps}</ul></section>
+        </div>`;
+    };
+    $$(".opp-item", view).forEach((node) => node.addEventListener("click", () => {
+      $$(".opp-item", view).forEach((n) => n.classList.remove("on"));
+      node.classList.add("on");
+      const o = opts.find((x) => x.id === node.getAttribute("data-id"));
+      if (o) show(o);
+    }));
+    if (opts.length) { $$(".opp-item", view)[0].classList.add("on"); show(opts[0]); }
+    } catch (err) {
+      view.innerHTML = `<div class="card"><div class="empty">${esc(String(err && err.message || err))}</div></div>`;
+    }
   }
 
   async function renderReport(view, uid) {

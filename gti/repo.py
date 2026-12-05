@@ -586,13 +586,13 @@ def dashboard(conn, country="VN"):
     featured = []
     seen = set()
     for sql in (
-        """SELECT e.uid, e.legal_name AS name, e.english_name, e.country_code, e.province,
+        """SELECT e.uid, e.entity_id, e.legal_name AS name, e.english_name, e.country_code, e.province,
                   e.industry, e.data_status,
                   COALESCE(SUM(t.amount_usd), 0) AS usd, COUNT(t.record_id) AS records,
                   COUNT(DISTINCT t.partner_country) AS partners
            FROM entities e LEFT JOIN trade_records t ON t.entity_id = e.entity_id
            WHERE e.entity_id LIKE 'CORE%' GROUP BY e.uid ORDER BY e.entity_id LIMIT 8""",
-        """SELECT e.uid, e.legal_name AS name, e.english_name, e.country_code, e.province,
+        """SELECT e.uid, e.entity_id, e.legal_name AS name, e.english_name, e.country_code, e.province,
                   e.industry, e.data_status,
                   SUM(t.amount_usd) AS usd, COUNT(*) AS records,
                   COUNT(DISTINCT t.partner_country) AS partners
@@ -606,7 +606,7 @@ def dashboard(conn, country="VN"):
             if row["uid"] in seen:
                 continue
             seen.add(row["uid"])
-            featured.append({"uid": row["uid"], "name": row["name"],
+            featured.append({"uid": row["uid"], "entity_id": row["entity_id"], "name": row["name"],
                              "english_name": row["english_name"], "country_code": row["country_code"],
                              "province": row["province"], "industry": row["industry"],
                              "data_status": row["data_status"], "usd": round(row["usd"] or 0, 2),
