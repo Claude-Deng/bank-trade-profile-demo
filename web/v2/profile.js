@@ -17,7 +17,10 @@
   }
   function pct(v) { return v == null ? "—" : Number(v).toFixed(1) + "%"; }
   function num(v) { return v == null ? "—" : Number(v).toLocaleString("en-US"); }
-  function T(k, v) { return window.L ? window.L(window.STATE && window.STATE.lang || "zh", k, v) : k; }
+  function T(k, v) {
+    var lang = (window.STATE && window.STATE.lang) || localStorage.getItem("gti.lang") || "en";
+    return window.L ? window.L(lang, k, v) : k;
+  }
 
   function injectStyles() {
     if (document.getElementById("gti-tabs-style")) return;

@@ -12,6 +12,7 @@
 
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.prototype.slice.call((root || document).querySelectorAll(sel));
+  window.STATE = state;
   const T = (key, vars) => window.L(state.lang, key, vars);
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -87,8 +88,8 @@
     $$("button", host).forEach((b) => b.addEventListener("click", () => {
       state.lang = b.getAttribute("data-lang");
       localStorage.setItem("gti.lang", state.lang);
-      applyStatic(); renderLang(); renderNav(currentPage());
-      route(true);
+      document.documentElement.lang = state.lang;
+      location.reload();
     }));
   }
 
@@ -120,7 +121,7 @@
       if (q.length < 2) { box.classList.remove("open"); return; }
       searchTimer = setTimeout(async () => {
         try {
-          const data = await get("/entities/search?q=" + encodeURIComponent(q) + "&limit=7");
+          const data = await get("/search?q=" + encodeURIComponent(q) + "&limit=8");
           renderSearch(data, box);
         } catch (err) { console.error(err); }
       }, 220);
@@ -145,6 +146,7 @@
     return `<span class="badge ${map[tier] || "mut"} dot">${esc(T("tier." + tier))}</span>`;
   }
 
+  const TYPE_LABEL = { entity: "company", person: "person", group: "group" };
   function renderSearch(data, box) {
     if (!data.items.length) {
       box.innerHTML = `<div class="res"><div><div class="nm">${esc(T("search.empty"))}</div></div></div>`;
@@ -152,16 +154,19 @@
       return;
     }
     box.innerHTML = data.items.map((it) => `
-      <div class="res" data-uid="${esc(it.uid)}">
+      <div class="res" data-href="${esc(it.href || ("#/entity/" + it.uid))}">
         <div style="flex:1;min-width:0">
           <div class="nm">${esc(it.name || it.entity_name || it.legal_name)}</div>
-          <div class="sb">${esc(it.entity_id || "")} · ${esc(it.country_code || "")} · ${esc(it.industry || "")}</div>
+          <div class="sb">${esc(TYPE_LABEL[it.type] || it.type || "")}${it.subtitle ? " · " + esc(it.subtitle) : ""}</div>
         </div>
-        ${tierBadge(it.match_type)}
+        ${it.match_type ? tierBadge(it.match_type) : ""}
       </div>`).join("");
     $$(".res", box).forEach((r) => r.addEventListener("click", () => {
-      const uid = r.getAttribute("data-uid");
-      if (uid) goEntity(uid);
+      const href = r.getAttribute("data-href");
+      if (!href) return;
+      $("#results").classList.remove("open");
+      $("#q").value = "";
+      location.hash = href.replace(/^#/, "");
     }));
     box.classList.add("open");
   }

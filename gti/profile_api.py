@@ -253,6 +253,13 @@ def search(q: str = Query(..., min_length=1), type: Optional[str] = None, limit:
             for r in rows:
                 out.append({"type": "group", "uid": r["group_id"], "name": r["group_name"],
                             "subtitle": "%d members" % r["n"], "href": "#/group/" + r["group_id"]})
+        ql = q.lower()
+
+        def _rank(it):
+            name = (it.get("name") or "").lower()
+            return (0 if name.startswith(ql) else 1, len(name), it.get("type", ""))
+
+        out.sort(key=_rank)
         return {"items": out[:lim], "total": len(out), "page": 1, "size": lim}
     finally:
         con.close()
