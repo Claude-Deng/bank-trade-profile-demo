@@ -92,3 +92,43 @@
 | VI + JP | Xuất khẩu sang Nhật Bản $485,551,579 / 13.6% / 2,362 / 496 |
 | 空状态（stub 返回 0） | 企业数 0 + “该范围内没有企业向此市场出口的记录” |
 | 7 个路由 Console | 0 错误 |
+
+
+---
+
+## 4. 关系数据层（relations）
+
+目标：把已有数据真正连起来，让前端可以画"企业 → 市场 → 品类 → 买家 → 供应商 → 航线 → 同行"的完整链路，而不是各页各算一遍。
+
+### 4.1 新增视图（迁移 `0006_relations.py`）
+
+| 视图 | 粒度 | 用途 |
+| --- | --- | --- |
+| `v_entity_market` | 企业 × 市场 | 市场金额、覆盖月数、首末月 |
+| `v_entity_market_chapter` | 企业 × 市场 × HS 章节 | 市场里的品类结构 |
+| `v_buyer_activity` | 企业 × 买家 | 首末提单、票数、金额、航线数、章节数 |
+| `v_buyer_chapter` | 企业 × 买家 × 章节 | 买家买的是什么 |
+| `v_entity_supplier` | 企业 × 供应商 × 章节 | 进口集中度与替代来源 |
+| `v_lane_activity` | 企业 × 起运港 × 目的港 | 走廊与港口 |
+| `v_market_chapter` | 范围 × 市场 × 章节 | 全局热力矩阵 |
+| `v_industry_market` | 行业 × 市场 | 行业出口结构 |
+| `v_industry_chapter` | 行业 × 章节 | 行业品类结构 |
+
+补 `0007_hs_labels.py`：补 16 / 20 / 30 三个章节的中英越标签（原先只在数据里有、字典里没有）。
+
+### 4.2 接口
+
+- `GET /v1/entities/{uid}/relations`：一次返回 markets（含各市场的品类 top3、买家 top3、航线 top2）、sourcing（进口来源国）、chapters（含 top 市场）、buyers（含首末票、状态 active/new/idle、品类）、suppliers（含份额）、lanes、peers（同省同行业家数与市场覆盖）、peer_gaps（同行已进入而本公司未进入的市场）、gaps。
+- `GET /v1/matrix/market-chapter?country=VN&limit=6`：市场 × 章节矩阵，返回 `usd`（市场总额）与 `usd_in_view`（受章节裁剪后的口径）。
+
+### 4.3 实测
+
+CORE07（机械）：JP 43.4% / US 33% / DE 23.5%，买家 Nippon 7.97M、Midwest 6.12M，供应商 cp-32(CN,6.98M)、cp-33(JP,2.51M)、cp-34(KR,1.94M)，航线 VNSGN→JPTYO / USLAX，同行 40 家、`peer_gaps` 3 个市场。
+CORE04（水产）：买家 Gulf Coast 状态 `idle`（末票 2025-07）、Tokyo Fresh `active`；市场 US 52.1% / JP 19.8%。
+矩阵（VN，前 6 市场）：US 612.3M、DE 346M、JP 335M、CN 295.3M、KR 254M、AU 51.8M。
+
+### 4.4 测试
+
+`tests/test_relations.py` 12 项：市场合计等于 `trade_records` 出口合计、份额边界、买家金额不超过所属市场、供应商份额 ≤100、sourcing 合计等于进口合计、peer_gaps 不含本公司已进入市场、CORE08 无贸易、未知 uid 抛 `LookupError`、矩阵单元与视图一致、矩阵章节都在字典内。
+
+全量：core_consistency 31、demo10 24、demo11 18、demo13 通过、demo14 29、identity 15、phase1_api 33、phase1_1 17（2 未测）、relations 12。

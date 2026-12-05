@@ -6,7 +6,7 @@ demo keeps working while the country-aware model is built next to it.
 
 from fastapi import APIRouter, HTTPException, Query
 
-from gti import config, db, opportunity, repo
+from gti import config, db, opportunity, relations, repo
 
 router = APIRouter(prefix="/v1", tags=["v1"])
 
@@ -240,6 +240,26 @@ def v1_network(uid: str):
     if not data:
         raise HTTPException(status_code=404, detail="entity not found: %s" % uid)
     return data
+
+
+@router.get("/entities/{uid}/relations")
+def entity_relations(uid: str):
+    con = db.connect()
+    try:
+        return relations.for_entity(con, uid)
+    except LookupError:
+        raise HTTPException(404, "entity not found")
+    finally:
+        con.close()
+
+
+@router.get("/matrix/market-chapter")
+def market_chapter_matrix(country: str = "VN", limit: int = 8):
+    con = db.connect()
+    try:
+        return relations.market_chapter_matrix(con, country, limit=max(2, min(12, limit)))
+    finally:
+        con.close()
 
 
 @router.get("/entities/{uid}/report")
