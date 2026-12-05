@@ -182,6 +182,12 @@ def provenance(conn, entity_id):
         "hs_six_digit_share_pct": share(six),
         "hs_original_share_pct": share(int(row["hs_with_original"] or 0)),
         "hs_evidence_coverage_pct": share(verified + transformed),
+        # the four rates the report has to keep apart
+        "hs_field_coverage_pct": share(six + four + two + other),
+        "hs_granularity_coverage_pct": share(six),
+        "hs_source_traceable_pct": share(verified + transformed + synthetic),
+        "hs_verified_pct_of_coded": round(100.0 * verified / (six + four + two + other), 1)
+        if (six + four + two + other) else 0.0,
         "hs_granularity": label,
         "hs_granularity_key": key,
         "fx_implied_rows": int(row["fx_implied"] or 0),

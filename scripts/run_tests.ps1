@@ -1,21 +1,66 @@
-$env:PYTHONPATH = 'D:\harnessspaces\bank_demo_data'
-$env:PYTHONIOENCODING = 'utf-8'
-Set-Location 'D:\harnessspaces\bank_demo_data'
+# Runs every test suite from the repository root.
+# Fails (exit 1) if any suite fails, and never reports success for a suite it did not run.
 
-$scripts = @('test_core_consistency.py','test_demo10.py','test_demo11.py','test_demo13.py',
-             'test_identity_vi.py','test_phase1_api.py','test_phase1_1.py')
-$results = @()
-foreach ($f in (Get-ChildItem tests\test_*.py | Sort-Object Name)) {
-  $name = $f.Name
-  if ($scripts -contains $name) {
-    $out = python $f.FullName 2>&1 | Out-String
-    $line = (($out.Trim() -split "`n") | Where-Object { $_ -match 'passed|fail' } | Select-Object -Last 1)
-    if (-not $line) { $line = ($out.Trim() -split "`n")[-1] }
-    $results += [pscustomobject]@{ File = $name; Result = $line.Trim() }
-    continue
-  }
-  $out = python -m pytest $f.FullName -q 2>&1 | Out-String
-  $line = (($out.Trim() -split "`n") | Where-Object { $_ -match 'passed|failed|no tests' } | Select-Object -Last 1)
-  $results += [pscustomobject]@{ File = $name; Result = $line.Trim() }
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$env:PYTHONPATH = $root
+$env:GPU = "0"
+$env:GTI_DB = if ($env:GTI_DB) { $env:GTI_DB } else { Join-Path $root "demo.db" }
+
+$scriptSuites = @(
+    "tests/test_core_consistency.py",
+    "tests/test_demo10.py",
+    "tests/test_demo11.py",
+    "tests/test_demo13.py",
+    "tests/test_demo14.py",
+    "tests/test_identity_vi.py",
+    "tests/test_phase1_api.py",
+    "tests/test_phase1_1.py"
+)
+
+$pytestSuites = @(
+    "tests/test_unified_layer.py",
+    "tests/test_provenance.py",
+    "tests/test_provenance_431.py",
+    "tests/test_provenance_432.py",
+    "tests/test_data_integrity_433.py",
+    "tests/test_relations.py"
+)
+
+$failed = @()
+$ran = 0
+
+Write-Host "== GTI test run ==" -ForegroundColor Cyan
+Write-Host "root: $root"
+Write-Host "db:   $env:GTI_DB"
+
+Push-Location $root
+try {
+    foreach ($t in $scriptSuites) {
+        if (-not (Test-Path $t)) { $failed += "$t (missing)"; continue }
+        $ran++
+        Write-Host "`n-- $t" -ForegroundColor Yellow
+        python $t
+        if ($LASTEXITCODE -ne 0) { $failed += "$t (exit $LASTEXITCODE)" }
+    }
+
+    foreach ($t in $pytestSuites) {
+        if (-not (Test-Path $t)) { $failed += "$t (missing)"; continue }
+        $ran++
+        Write-Host "`n-- $t" -ForegroundColor Yellow
+        python -m pytest -q $t
+        if ($LASTEXITCODE -ne 0) { $failed += "$t (exit $LASTEXITCODE)" }
+    }
 }
-$results | Format-Table -AutoSize | Out-String
+finally {
+    Pop-Location
+}
+
+Write-Host "`n== summary ==" -ForegroundColor Cyan
+Write-Host "suites run: $ran"
+if ($failed.Count -gt 0) {
+    Write-Host "FAILED:" -ForegroundColor Red
+    $failed | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
+    exit 1
+}
+Write-Host "all suites passed" -ForegroundColor Green

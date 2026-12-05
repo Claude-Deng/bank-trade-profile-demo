@@ -146,6 +146,15 @@ def test_display_names_are_unique(tmpdb):
 
 # ---------------------------------------------------------------- FX
 
+def _m16():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "m16", os.path.join(ROOT, "gti", "migrations", "0016_data_integrity.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def _implied(conn, currency, month):
     row = conn.execute(
         """SELECT SUM(amount_usd) usd, SUM(amount_original) orig
@@ -161,19 +170,20 @@ def _implied(conn, currency, month):
 def test_monthly_rate_matches_valid_rows_only(conn):
     stored = conn.execute(
         """SELECT rate, period_month FROM fx_rates
-           WHERE quote_currency = 'CNY' AND rate_method = 'implied_trade_record_rate'
+           WHERE base_currency = 'CNY' AND quote_currency = 'USD'
+             AND rate_method = 'implied_trade_record_rate'
              AND period_month = '2025-03'"""
     ).fetchone()
     assert stored is not None
-    expected = 1 / _implied(conn, "CNY", "2025-03")
+    expected = _implied(conn, "CNY", "2025-03")
     assert stored["rate"] == pytest.approx(expected, rel=1e-4)
 
 
 def test_transit_rows_do_not_move_the_rate(tmpdb):
     currency, month = "CNY", "2025-03"
     before = tmpdb.execute(
-        "SELECT rate FROM fx_rates WHERE quote_currency=? AND period_month=? "
-        "AND rate_method='implied_trade_record_rate'", (currency, month)).fetchone()["rate"]
+        "SELECT rate FROM fx_rates WHERE base_currency=? AND quote_currency='USD' "
+        "AND period_month=? AND rate_method='implied_trade_record_rate'", (currency, month)).fetchone()["rate"]
 
     tmpdb.execute(
         """INSERT INTO trade_records
@@ -183,10 +193,10 @@ def test_transit_rows_do_not_move_the_rate(tmpdb):
                    ?, 90000000, 1.0, 1, 'CN')""", (month, currency))
     tmpdb.commit()
 
-    repair._fx(tmpdb)
+    _m16()._fx(tmpdb)
     after = tmpdb.execute(
-        "SELECT rate FROM fx_rates WHERE quote_currency=? AND period_month=? "
-        "AND rate_method='implied_trade_record_rate'", (currency, month)).fetchone()["rate"]
+        "SELECT rate FROM fx_rates WHERE base_currency=? AND quote_currency='USD' "
+        "AND period_month=? AND rate_method='implied_trade_record_rate'", (currency, month)).fetchone()["rate"]
     assert after == pytest.approx(before, rel=1e-9)
 
 

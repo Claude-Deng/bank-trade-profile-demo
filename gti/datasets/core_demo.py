@@ -382,12 +382,18 @@ def _bl_rows(conn, story, buyers, rng):
             names = by_cc.get(cc)
             if not names or cc not in ports or not total:
                 continue
-            for name in names:
-                if story.get("buyer_loss") and name == story["buyer_loss"][0] \
-                        and month >= story["buyer_loss"][1]:
-                    continue
-                share = overrides.get(name, 1.0 / len(names))
-                amount = round(float(total) * share * rng.uniform(0.96, 1.04), 2)
+            active = [n for n in names if not (
+                story.get("buyer_loss") and n == story["buyer_loss"][0]
+                and month >= story["buyer_loss"][1])]
+            if not active:
+                continue
+            # weights are normalised, so the split can never exceed the month's customs value
+            weights = {n: overrides.get(n, 1.0 / len(active)) * rng.uniform(0.96, 1.04)
+                       for n in active}
+            total_w = sum(weights.values()) or 1.0
+            for name in active:
+                share = weights[name] / total_w
+                amount = round(float(total) * share, 2)
                 if amount < 5_000:
                     continue
                 made += 1

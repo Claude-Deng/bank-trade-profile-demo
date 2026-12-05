@@ -80,8 +80,13 @@ def test_display_name_is_separate(tmpdb):
 
 # 5 ─ idempotency: a second run changes nothing that matters
 def test_migration_is_idempotent(tmpdb):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "m16", os.path.join(ROOT, "gti", "migrations", "0016_data_integrity.py"))
+    m16 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m16)
     first = _snapshot(tmpdb)
-    sem.up(tmpdb)
+    m16.up(tmpdb)
     second = _snapshot(tmpdb)
     assert first[0] == second[0]
     assert first[1] == second[1]
@@ -145,10 +150,10 @@ def test_fx_rate_is_weighted_monthly_average(tmpdb):
            FROM trade_records WHERE country_code='CN' AND fx_rate_source='implied_monthly'
            GROUP BY currency, month LIMIT 1""").fetchone()
     rate = tmpdb.execute(
-        "SELECT rate FROM fx_rates WHERE base_currency='USD' AND quote_currency=? AND period_month=? "
+        "SELECT rate FROM fx_rates WHERE base_currency=? AND quote_currency='USD' AND period_month=? "
         "AND rate_method='implied_trade_record_rate' LIMIT 1",
         (row["currency"], row["month"])).fetchone()[0]
-    expected = (row["usd"] / row["orig"]) ** -1
+    expected = row["usd"] / row["orig"]
     assert abs(rate - expected) / expected < 1e-4
 
 
@@ -169,13 +174,13 @@ def test_insufficient_samples_are_skipped(tmpdb):
 # 12 ─ sample_count records the real number of rows behind the rate
 def test_sample_count_matches_rows(tmpdb):
     row = tmpdb.execute(
-        "SELECT quote_currency, period_month, sample_count FROM fx_rates "
+        "SELECT base_currency, period_month, sample_count FROM fx_rates "
         "WHERE rate_method='implied_trade_record_rate' LIMIT 1").fetchone()
     actual = tmpdb.execute(
         "SELECT COUNT(*) FROM trade_records WHERE country_code='CN' AND currency=? AND month=? "
         "AND amount_usd>0 AND amount_original>0 AND COALESCE(transit_flag,0)=0 "
         "AND lower(COALESCE(direction,'')) IN ('e','export','i','import')",
-        (row["quote_currency"], row["period_month"])).fetchone()[0]
+        (row["base_currency"], row["period_month"])).fetchone()[0]
     assert row["sample_count"] == actual
 
 
