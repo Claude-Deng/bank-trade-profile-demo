@@ -20,7 +20,9 @@ LEGAL_TOKENS = {
 }
 
 _WS = re.compile(r"\s+")
-_NON_WORD = re.compile(r"[^0-9a-z\u00c0-\u024f\u1ea0-\u1ef9 ]+")
+# Keep every script that carries letters (CJK included); only drop punctuation
+# and symbols. \w already covers CJK, so one class is enough.
+_NON_WORD = re.compile(r"[^\w\s]+", re.UNICODE)
 
 
 def strip_tones(text):
@@ -47,7 +49,10 @@ def tokens(text):
 def core(text):
     """Normalised form with legal-form tokens removed (keeps the distinctive part)."""
     kept = [t for t in tokens(text) if t not in LEGAL_TOKENS]
-    return " ".join(kept) if kept else normalize(text)
+    out = " ".join(kept) if kept else normalize(text)
+    for legal in ("股份有限公司", "有限责任公司", "有限公司", "集团"):
+        out = out.replace(legal, " ").strip()
+    return _WS.sub(" ", out).strip() or normalize(text)
 
 
 def similarity(query, candidate):
@@ -61,6 +66,10 @@ def similarity(query, candidate):
     if qc and qc == cc:
         return 0.97
     qs, cs = qc.split(), cc.split()
+    # CJK has no word breaks: compare the compacted strings, not the token lists.
+    qa, ca = qc.replace(" ", ""), cc.replace(" ", "")
+    if qa and qa != ca and _has_cjk(qa) and qa in ca:
+        return round(0.78 + 0.12 * min(1.0, len(qa) / max(1, len(ca))), 4)
     if len(qs) == 1 and qs[0] not in cs:
         # a single short token is too weak for substring tricks ("go" inside "ngoc")
         return difflib.SequenceMatcher(None, qc, cc).ratio() * 0.70
@@ -74,6 +83,10 @@ def similarity(query, candidate):
     if set(qs).issubset(set(cs)):
         return 0.78 + 0.15 * (len(set(qs)) / len(set(cs)))
     return difflib.SequenceMatcher(None, qc, cc).ratio() * 0.75
+
+
+def _has_cjk(text):
+    return any("\u4e00" <= ch <= "\u9fff" for ch in text)
 
 
 def _window_in(needle, haystack):

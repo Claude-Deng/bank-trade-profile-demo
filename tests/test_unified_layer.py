@@ -237,3 +237,39 @@ def test_network_matches_relations(world):
     for key in ("code", "label", "label_en", "label_vi", "usd", "export_usd",
                 "import_usd", "records", "first", "last", "direction"):
         assert key in top
+
+
+# --- 16..20. demo data is complete enough for the product ----------------
+
+def test_every_vn_row_has_six_digit_hs(world):
+    rows = world.execute(
+        "SELECT COUNT(*) FROM trade_records WHERE country_code='VN' AND LENGTH(hs_code) <> 6").fetchone()[0]
+    assert rows == 0
+
+
+def test_chinese_rows_have_fx(world):
+    missing = world.execute(
+        "SELECT COUNT(*) FROM trade_records WHERE country_code='CN' AND fx_rate IS NULL").fetchone()[0]
+    assert missing <= 10          # only the invalid (zero / negative) rows may stay empty
+
+
+def test_bill_of_lading_ports_all_resolve(world):
+    missing = world.execute(
+        """SELECT COUNT(*) FROM bl_records r LEFT JOIN ports p ON p.code = r.port_discharge
+           WHERE p.code IS NULL""").fetchone()[0]
+    assert missing == 0
+
+
+def test_chinese_entities_have_english_names(world):
+    missing = world.execute(
+        """SELECT COUNT(*) FROM entities
+           WHERE country_code='CN' AND (english_name IS NULL OR english_name='')""").fetchone()[0]
+    assert missing == 0
+
+
+def test_search_works_in_chinese_and_english(world):
+    zh = repo.search(world, "长江", limit=5)
+    en = repo.search(world, "Changjiang", limit=5)
+    assert zh["total"] > 0 and en["total"] > 0
+    for item in zh["items"] + en["items"]:
+        assert item["match_type"] in ("verified_exact", "high_confidence", "possible_match")
