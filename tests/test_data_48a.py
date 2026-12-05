@@ -70,8 +70,17 @@ class MatrixTest(unittest.TestCase):
             (SCEN,),
         )
         self.assertGreater(len(rows), 1800)
+        totals = {}
+        for mk, hs, p, tot in self.q(
+            "SELECT market_country, hs6, period, SUM(import_value_usd)"
+            " FROM market_import_stats WHERE scenario_id=? GROUP BY 1,2,3", (SCEN,)
+        ):
+            totals[(mk, hs, p)] = float(tot)
         for mk, hs, p, vn_row, customs in rows:
-            self.assertAlmostEqual(float(vn_row), float(customs), places=2, msg=(mk, hs, p))
+            vn = float(vn_row)
+            tot = totals[(mk, hs, p)]
+            self.assertLessEqual(vn, float(customs) + 0.01, msg=(mk, hs, p))
+            self.assertAlmostEqual(vn, min(float(customs), 0.45 * tot), places=2, msg=(mk, hs, p))
 
     def test_04_demand_without_vn_presence(self):
         zero = self.q(

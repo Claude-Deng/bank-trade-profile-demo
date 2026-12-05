@@ -363,6 +363,11 @@ def intelligence(uid: str, months: int = Query(18), country: str | None = None):
     conn = db.connect()
     try:
         data = engine.build(conn, uid, months=months, country=country)
+        if data:
+            from gti import consistency
+            eid = conn.execute("SELECT entity_id FROM entities WHERE uid=?", (uid,)).fetchone()
+            markets = [m.get("market") for m in (data.get("markets") or [])]
+            data["consistency"] = consistency.check(conn, eid[0] if eid else uid, markets)
     finally:
         conn.close()
     if not data:
