@@ -205,11 +205,36 @@ def whitespace(conn, uid, months=18):
     pm = peer_markets(conn, uid, months)
     if not pm:
         return {}
+    seen = {m["market"] for m in pm["markets"]}
+    start = pm.get("window_start") or _window_start(conn, months)
+    row_eid = conn.execute("SELECT entity_id FROM entities WHERE uid=?", (uid,)).fetchone()
+    eid = row_eid[0] if row_eid else uid
+    totals = dict(conn.execute(
+        """SELECT s.market_country, SUM(s.import_value_usd) v
+           FROM market_import_stats s
+           JOIN company_products cp ON cp.product_id = (
+                 SELECT product_id FROM products WHERE hs6 = s.hs6)
+           WHERE cp.entity_id = ? AND s.period >= ?
+           GROUP BY 1""",
+        (eid, start),
+    ).fetchall())
+    vn = dict(conn.execute(
+        """SELECT s.market_country, SUM(s.import_value_usd) v
+           FROM market_import_stats s
+           JOIN company_products cp ON cp.product_id = (
+                 SELECT product_id FROM products WHERE hs6 = s.hs6)
+           WHERE cp.entity_id = ? AND s.origin_country = 'VN' AND s.period >= ?
+           GROUP BY 1""",
+        (eid, start),
+    ).fetchall())
+    extra = [{"market": mk, "status": "none", "peer_count": 0, "peer_usd": 0.0,
+              "market_import_vn_usd": float(vn.get(mk) or 0)} for mk in totals if mk not in seen]
     rows = []
-    for m in pm["markets"]:
+    for m in list(pm["markets"]) + extra:
         if m["status"] == "existing":
             continue
-        demand = m["market_import_vn_usd"] > 0
+        demand_usd = float(totals.get(m["market"], 0) or 0)
+        demand = demand_usd > 0
         peers = m["peer_count"] >= 3 and m["peer_usd"] > 0
         if peers and demand:
             code, text = "A", "peers plus origin demand"
@@ -221,7 +246,8 @@ def whitespace(conn, uid, months=18):
             code, text = "D", "weak evidence"
         rows.append({"market": m["market"], "evidence": code, "evidence_text": text,
                      "peer_count": m["peer_count"], "peer_usd": m["peer_usd"],
-                     "demand_usd": m["market_import_vn_usd"]})
+                     "demand_usd": demand_usd,
+                     "demand_vn_usd": float(m.get("market_import_vn_usd") or 0)})
     order = {"A": 0, "B": 1, "C": 2, "D": 3}
     rows.sort(key=lambda r: (order[r["evidence"]], -r["peer_usd"]))
     return {"entity": pm["entity"], "window_months": months, "markets": rows,

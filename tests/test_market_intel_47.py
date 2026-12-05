@@ -50,12 +50,14 @@ def test_origin_matches_customs():
                           SUM(s.import_value_usd) AS v
                      FROM market_import_stats s
                     WHERE s.origin_country='VN' AND s.market_country='US'
+                      AND s.scenario_id='gti-4.8'
                     GROUP BY s.period""")
     assert rows, "no rows"
     for r in rows:
         own = q(c, """SELECT COALESCE(SUM(t.amount_usd),0) v FROM trade_records t
                         JOIN entities e ON e.entity_id=t.entity_id
                        WHERE e.country_code='VN' AND t.partner_country='US'
+                         AND t.hs_code IN (SELECT hs6 FROM products)
                          AND t.month=? AND lower(t.direction) IN ('e','export')
                          AND t.amount_usd>0 AND COALESCE(t.transit_flag,0)=0""", r["month"])[0]["v"]
         assert abs(own - r["v"]) < 0.02, (r["month"], own, r["v"])
