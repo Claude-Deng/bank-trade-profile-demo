@@ -174,8 +174,8 @@
       if (!pos) return;
       const x = ((pos[0] + 180) / 360) * w, y = ((90 - pos[1]) / 180) * h;
       const rad = 4 + 16 * Math.sqrt((r.value || 0) / max);
+      svg.appendChild(el("circle", { cx: x, cy: y, r: rad + 3.5, class: "bubble-halo" }));
       svg.appendChild(el("circle", { cx: x, cy: y, r: rad, class: "bubble" }));
-      svg.appendChild(el("circle", { cx: x, cy: y, r: rad + 3, class: "bubble-ring" }));
       if (idx < labelTop) {
         const crowded = placed.some((p) => Math.abs(p[0] - x) < 30 && Math.abs(p[1] - y) < 22);
         if (!crowded) {
