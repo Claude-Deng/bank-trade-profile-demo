@@ -28,6 +28,7 @@ $pytestSuites = @(
     "tests/test_data_integrity_433.py",
     "tests/test_relations.py",
   "tests/test_market_intel_47.py",
+    "tests/test_w3_profile.py",
   "tests/test_data_48a.py", "tests/test_engines_48b.py", "tests/test_engines_48b1.py"
 )
 
@@ -68,3 +69,5 @@ if ($failed.Count -gt 0) {
     exit 1
 }
 Write-Host "all suites passed" -ForegroundColor Green
+
+

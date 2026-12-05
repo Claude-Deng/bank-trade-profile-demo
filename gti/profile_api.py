@@ -256,3 +256,90 @@ def search(q: str = Query(..., min_length=1), type: Optional[str] = None, limit:
         return {"items": out[:lim], "total": len(out), "page": 1, "size": lim}
     finally:
         con.close()
+
+
+@router.get("/entities/{uid}/legal-cases")
+def entity_legal_cases(uid: str, page: int = 1, size: int = 20):
+    con = _con()
+    try:
+        e = _entity(con, uid)
+        off, lim = _page(page, size)
+        total = con.execute("SELECT COUNT(*) FROM legal_cases WHERE entity_id=?", (e["entity_id"],)).fetchone()[0]
+        rows = [dict(r) for r in con.execute(
+            "SELECT case_id, case_no, cause, role, court, filed_at, closed_at, amount_usd, status, result, provenance "
+            "FROM legal_cases WHERE entity_id=? ORDER BY COALESCE(closed_at, filed_at) DESC LIMIT ? OFFSET ?",
+            (e["entity_id"], lim, off)).fetchall()]
+        counts = {"all": total, "open": con.execute(
+            "SELECT COUNT(*) FROM legal_cases WHERE entity_id=? AND status<>'closed'", (e["entity_id"],)).fetchone()[0]}
+        return {"items": rows, "total": total, "page": page, "size": lim, "counts": counts, "sources": _sources(rows)}
+    finally:
+        con.close()
+
+
+@router.get("/entities/{uid}/penalties")
+def entity_penalties(uid: str, page: int = 1, size: int = 20):
+    con = _con()
+    try:
+        e = _entity(con, uid)
+        off, lim = _page(page, size)
+        total = con.execute("SELECT COUNT(*) FROM penalties WHERE entity_id=?", (e["entity_id"],)).fetchone()[0]
+        rows = [dict(r) for r in con.execute(
+            "SELECT penalty_id, authority, penalty_type, reason, amount_usd, decided_at, status, provenance "
+            "FROM penalties WHERE entity_id=? ORDER BY decided_at DESC LIMIT ? OFFSET ?",
+            (e["entity_id"], lim, off)).fetchall()]
+        return {"items": rows, "total": total, "page": page, "size": lim, "counts": {"all": total}, "sources": _sources(rows)}
+    finally:
+        con.close()
+
+
+@router.get("/entities/{uid}/ip-assets")
+def entity_ip_assets(uid: str, ip_type: str = None, page: int = 1, size: int = 20):
+    con = _con()
+    try:
+        e = _entity(con, uid)
+        off, lim = _page(page, size)
+        where = "entity_id=?"
+        args = [e["entity_id"]]
+        if ip_type:
+            where += " AND ip_type=?"
+            args.append(ip_type)
+        total = con.execute(f"SELECT COUNT(*) FROM ip_assets WHERE {where}", tuple(args)).fetchone()[0]
+        rows = [dict(r) for r in con.execute(
+            f"SELECT ip_id, ip_type, title, reg_no, filed_at, granted_at, status, class_no, provenance "
+            f"FROM ip_assets WHERE {where} ORDER BY COALESCE(granted_at, filed_at) DESC LIMIT ? OFFSET ?",
+            tuple(args) + (lim, off)).fetchall()]
+        counts = {k: con.execute("SELECT COUNT(*) FROM ip_assets WHERE entity_id=? AND ip_type=?", (e["entity_id"], k)).fetchone()[0]
+                  for k in ("trademark", "patent", "software", "design")}
+        return {"items": rows, "total": total, "page": page, "size": lim, "counts": counts, "sources": _sources(rows)}
+    finally:
+        con.close()
+
+
+@router.get("/entities/{uid}/corporate-graph")
+def corporate_graph(uid: str, limit: int = 40):
+    con = _con()
+    try:
+        e = _entity(con, uid)
+        lim = max(5, min(limit, 80))
+        rows = [dict(r) for r in con.execute(
+            "SELECT r.rel_id, r.src_uid, r.dst_uid, r.relation_type, r.weight, r.evidence, r.since, "
+            "  COALESCE(s.entity_name, p.name_zh) AS src_name, COALESCE(s.display_name_en, p.name_en) AS src_name_en, "
+            "  COALESCE(s.country_code, p.country_code) AS src_country, COALESCE(s.entity_type, 'person') AS src_type, "
+            "  d.entity_name AS dst_name, d.display_name_en AS dst_name_en, d.country_code AS dst_country, d.entity_type AS dst_type "
+            "FROM entity_relations r LEFT JOIN entities s ON s.uid=r.src_uid LEFT JOIN persons p ON p.person_uid=r.src_uid "
+            "LEFT JOIN entities d ON d.uid=r.dst_uid "
+            "WHERE r.src_uid=? OR r.dst_uid=? LIMIT ?",
+            (uid, uid, lim)).fetchall()]
+        nodes, seen = [], set()
+        for r in rows:
+            for side in ("src", "dst"):
+                u = r[side + "_uid"]
+                if u and u not in seen:
+                    seen.add(u)
+                    nodes.append({"uid": u, "name": r[side + "_name"], "name_en": r[side + "_name_en"],
+                                  "country": r[side + "_country"], "type": r[side + "_type"]})
+        if uid not in seen:
+            nodes.append({"uid": uid, "name": e["entity_name"], "name_en": e["display_name_en"], "country": e["country_code"], "type": "company"})
+        return {"center": {"uid": uid, "name": e["entity_name"]}, "nodes": nodes, "edges": rows, "total": len(rows)}
+    finally:
+        con.close()

@@ -22,7 +22,8 @@
   function injectStyles() {
     if (document.getElementById("gti-tabs-style")) return;
     const css = `
-    .etabs{display:flex;gap:26px;border-bottom:1px solid #e3e9f0;margin:18px 0 18px;flex-wrap:wrap}
+    .gnode text{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+  .etabs{display:flex;gap:26px;border-bottom:1px solid #e3e9f0;margin:18px 0 18px;flex-wrap:wrap}
     .etab{border:0;background:none;padding:10px 2px;font:600 13.5px/1.2 var(--font,inherit);color:#5b6f82;cursor:pointer;position:relative}
     .etab .n{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:9px;background:#eef3f8;color:#33506b;font-size:11px}
     .etab.on{color:#102a43}
@@ -234,7 +235,87 @@
     return map[t] ? T(map[t]) : t;
   }
 
-  function riskPane(ev) {
+  function lcPane(lc) {
+    const items = (lc && lc.items) || [];
+    const body = items.map((c) => `<tr data-kind="case" data-id="${esc(c.case_id)}">
+      <td>${esc(c.filed_at || "—")}</td><td class="mono">${esc(c.case_no || "—")}</td>
+      <td>${esc(c.cause || "—")}</td><td>${esc(T("lc.role." + (c.role || ""), {}) || c.role || "—")}</td>
+      <td>${esc(c.court || "—")}</td><td class="num">${c.amount_usd ? fmt(c.amount_usd) : "—"}</td>
+      <td><span class="badge">${esc(T("lc.status." + (c.status || ""), {}) || c.status || "—")}</span></td></tr>`).join("");
+    return `<div class="card"><div class="card-head"><div><h3>${esc(T("lc.title"))}</h3><div class="sub">${esc(T("lc.sub"))}</div></div></div>
+      <table class="tbl"><thead><tr><th>${esc(T("lc.filed"))}</th><th>${esc(T("lc.no"))}</th><th>${esc(T("lc.cause"))}</th><th>${esc(T("lc.role"))}</th><th>${esc(T("lc.court"))}</th><th class="num">${esc(T("lc.amount"))}</th><th>${esc(T("lc.status"))}</th></tr></thead>
+      <tbody>${body || `<tr><td colspan="7" class="empty">${esc(T("lc.none"))}</td></tr>`}</tbody></table></div>`;
+  }
+
+  function penPane(pen, ev) {
+    let items = (pen && pen.items) || [];
+    if (!items.length && ev) {
+      items = (ev.items || []).filter((x) => x.category === "admin").map((x) => ({
+        penalty_id: x.event_id || x.title_zh, decided_at: x.event_date, authority: "—",
+        reason: x.title_zh, amount_usd: x.amount_usd, penalty_type: T("ev.cat.admin"),
+      }));
+    }
+    const body = items.map((p) => `<tr data-kind="pen" data-id="${esc(p.penalty_id)}">
+      <td>${esc(p.decided_at || "—")}</td><td>${esc(p.authority || "—")}</td><td>${esc(p.reason || "—")}</td>
+      <td class="num">${p.amount_usd ? fmt(p.amount_usd) : "—"}</td><td><span class="badge">${esc(p.penalty_type || "—")}</span></td></tr>`).join("");
+    return `<div class="card"><div class="card-head"><div><h3>${esc(T("pen.title"))}</h3><div class="sub">${esc(T("pen.sub"))}</div></div></div>
+      <table class="tbl"><thead><tr><th>${esc(T("pen.date"))}</th><th>${esc(T("pen.authority"))}</th><th>${esc(T("pen.reason"))}</th><th class="num">${esc(T("pen.amount"))}</th><th>${esc(T("pen.type"))}</th></tr></thead>
+      <tbody>${body || `<tr><td colspan="5" class="empty">${esc(T("pen.none"))}</td></tr>`}</tbody></table></div>`;
+  }
+
+  function ipPane(ip) {
+    const items = (ip && ip.items) || [];
+    const body = items.map((x) => `<tr data-kind="ip" data-id="${esc(x.ip_id)}">
+      <td><span class="badge">${esc(T("ip.type." + (x.ip_type || ""), {}) || x.ip_type || "—")}</span></td>
+      <td>${esc(x.title || "—")}</td><td class="mono">${esc(x.reg_no || "—")}</td>
+      <td>${esc(x.granted_at || x.filed_at || "—")}</td><td>${esc(T("ip.status." + (x.status || ""), {}) || x.status || "—")}</td></tr>`).join("");
+    return `<div class="card"><div class="card-head"><div><h3>${esc(T("ip.title"))}</h3><div class="sub">${esc(T("ip.sub"))}</div></div></div>
+      <table class="tbl"><thead><tr><th>${esc(T("ip.type"))}</th><th>${esc(T("ip.name"))}</th><th>${esc(T("ip.reg"))}</th><th>${esc(T("ip.date"))}</th><th>${esc(T("ip.status"))}</th></tr></thead>
+      <tbody>${body || `<tr><td colspan="5" class="empty">${esc(T("ip.none"))}</td></tr>`}</tbody></table></div>`;
+  }
+
+
+  function graphPane(graph, e) {
+    const nodes = (graph && graph.nodes) || [];
+    const edges = (graph && graph.edges) || [];
+    const W = 880, H = 420, cx = W / 2, cy = H / 2;
+    const others = nodes.filter((n) => n.uid !== (graph && graph.center && graph.center.uid));
+    const pos = {};
+    others.forEach((n, i) => {
+      const a = (-Math.PI / 2) + (i * 2 * Math.PI) / Math.max(1, others.length);
+      const r = n.type === "company" ? 150 : 210;
+      pos[n.uid] = [cx + r * Math.cos(a), cy + r * Math.sin(a), a];
+    });
+    const idOf = (n) => (n.country || "") + "-" + (n.name || "").slice(0, 6);
+    const lines = edges.map((ed) => {
+      const a = ed.src_uid === (graph.center || {}).uid ? [cx, cy] : pos[ed.src_uid];
+      const b = ed.dst_uid === (graph.center || {}).uid ? [cx, cy] : pos[ed.dst_uid];
+      if (!a || !b) return "";
+      const color = ed.relation_type === "shareholder" ? "#1675B9" : ed.relation_type === "subsidiary" ? "#14A6A0" : "#8394A4";
+      const dash = ed.relation_type === "executive" ? ' stroke-dasharray="5 4"' : "";
+      return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${color}" stroke-width="${1 + (ed.weight || 0) * 2}" stroke-opacity="0.55"${dash} />`;
+    }).join("");
+    const circles = others.map((n) => {
+      const [x, y, a] = pos[n.uid];
+      const right = Math.cos(a) >= 0;
+      const isCo = n.type === "company";
+      const raw = ((localStorage.getItem("gti.lang") || "zh") === "zh" ? (n.name || "") : (n.name_en || n.name || ""));
+      const label = raw.length > 12 ? raw.slice(0, 11) + "…" : raw;
+      return `<g class="gnode" data-uid="${esc(n.uid)}" style="cursor:pointer">
+        <circle cx="${x}" cy="${y}" r="${isCo ? 13 : 9}" fill="${isCo ? "#14A6A0" : "#1675B9"}" />
+        <text x="${x + (right ? 16 : -16)}" y="${y + 4}" text-anchor="${right ? "start" : "end"}" font-size="11" fill="#33475b">${esc(label)}</text></g>`;
+    }).join("");
+    return `<div class="card"><div class="card-head"><div><h3>${esc(T("gr.title"))}</h3><div class="sub">${esc(T("gr.sub"))}</div></div>
+      <div class="card-tools"><a class="btn ghost sm" href="#/network/${esc((graph.center || {}).uid || "")}">${esc(T("gr.trade"))}</a></div></div>
+      <div style="padding:8px 12px 16px"><svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
+        ${lines}
+        <circle cx="${cx}" cy="${cy}" r="22" fill="#102A43" />
+        <text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="9" fill="#ffffff" font-weight="700">GTI</text>
+        ${circles}
+      </svg><div class="legendline">${esc(T("gr.legend"))}</div></div></div>`;
+  }
+
+  function riskPane(ev, lc, pen) {
     const items = ev.items || [];
     const cats = [["all", T("ev.all")], ["judicial", T("ev.cat.judicial")], ["admin", T("ev.cat.admin")], ["change", T("ev.cat.change")], ["tender", T("ev.cat.tender")], ["operation", T("ev.cat.operation")]];
     const counts = ev.counts || {};
@@ -245,26 +326,49 @@
       <div class="ev-amt">${x.amount_usd ? fmt(x.amount_usd) : "—"}</div>
       <div class="ev-status">${esc(T("ev.status." + (x.status || ""), {}) || (x.status || ""))}</div></div>`).join("");
     return `<div class="card"><div class="card-head"><div><h3>${esc(T("risk.title"))}</h3><div class="sub">${esc(T("risk.sub"))} · ${esc(T("risk.window"))}</div></div></div>
-      <div style="padding:12px 18px 18px"><div class="chips">${chips}</div><div id="ev-list">${rows || `<div class="empty">${esc(T("ev.none"))}</div>`}</div></div></div>`;
+      <div style="padding:12px 18px 18px"><div class="chips">${chips}</div><div id="ev-list">${rows || `<div class="empty">${esc(T("ev.none"))}</div>`}</div></div></div>
+      ${lcPane(lc)}
+      ${penPane(pen, ev)}`;
   }
 
   /* ---------------- mount ---------------- */
 
   async function mount(view, ctx) {
     injectStyles();
-    const { e, rel, ev, uid, t } = ctx;
+    let { e, rel, ev, uid, t } = ctx;
     const api = window.GTI_API || ((p) => fetch("/v1" + p).then((r) => (r.ok ? r.json() : null)));
-    let reg = null, shs = null, off = null, grp = null, lic = null;
+    let reg = null, shs = null, off = null, grp = null, lic = null, lc = null, pen = null, ip = null, graph = null;
     try {
-      const [a, b, c, d, f] = await Promise.all([
+      const [a, b, c, d, f, g, h, i, j] = await Promise.all([
         api("/entities/" + encodeURIComponent(uid) + "/registration"),
         api("/entities/" + encodeURIComponent(uid) + "/shareholders?size=20"),
         api("/entities/" + encodeURIComponent(uid) + "/officers?size=20"),
         api("/entities/" + encodeURIComponent(uid) + "/group"),
         api("/entities/" + encodeURIComponent(uid) + "/licenses?size=20"),
+        api("/entities/" + encodeURIComponent(uid) + "/legal-cases?size=20"),
+        api("/entities/" + encodeURIComponent(uid) + "/penalties?size=20"),
+        api("/entities/" + encodeURIComponent(uid) + "/ip-assets?size=20"),
+        api("/entities/" + encodeURIComponent(uid) + "/corporate-graph?limit=30"),
       ]);
-      reg = a; shs = b; off = c; grp = d; lic = f;
+      reg = a; shs = b; off = c; grp = d; lic = f; lc = g; pen = h; ip = i; graph = j;
     } catch (err) { /* panes fall back to empty */ }
+
+    if (lc && lc.total) {
+      ev = Object.assign({}, ev, {
+        total: (ev.total || 0) + lc.total,
+        counts: Object.assign({}, ev.counts, { judicial: lc.total }),
+      });
+      ev.items = (ev.items || []).concat((lc.items || []).map((c) => ({
+        category: "judicial", event_date: c.closed_at || c.filed_at, severity: 2,
+        title_zh: c.cause, amount_usd: c.amount_usd, status: c.status === "closed" ? "effective" : "pending",
+      })));
+    }
+    if (pen && pen.total) {
+      ev = Object.assign({}, ev, {
+        total: (ev.total || 0) + pen.total,
+        counts: Object.assign({}, ev.counts, { admin: Math.max(ev.counts && ev.counts.admin || 0, pen.total) }),
+      });
+    }
 
     const trade = document.createElement("div");
     trade.className = "tab-pane";
@@ -299,7 +403,13 @@
     const riskSection = document.createElement("section");
     riskSection.className = "tab-pane";
     riskSection.id = "tab-risk";
-    riskSection.innerHTML = riskPane(ev);
+    riskSection.innerHTML = riskPane(ev, lc, pen);
+    licPane.innerHTML = licensesPane(lic || { items: [], total: 0 }) + ipPane(ip || { items: [], total: 0 });
+
+    const graphSection = document.createElement("section");
+    graphSection.className = "tab-pane";
+    graphSection.id = "tab-graph";
+    graphSection.innerHTML = graphPane(graph || { center: { uid: uid, name: e.entity_name }, nodes: [], edges: [] }, e);
 
     const tabs = document.createElement("div");
     tabs.className = "etabs";
@@ -318,6 +428,7 @@
       mk("people", T("tab.people"), counts.people) +
       mk("risk", T("tab.risk"), counts.ev) +
       mk("lic", T("tab.lic"), counts.lic) +
+      mk("graph", T("tab.graph"), graph && graph.total ? graph.total : null) +
       mk("trade", T("tab.trade"), null);
     tabs.addEventListener("click", (evt) => {
       const b = evt.target.closest(".etab");
@@ -334,6 +445,7 @@
     view.appendChild(pplPane);
     view.appendChild(riskSection);
     view.appendChild(licPane);
+    view.appendChild(graphSection);
     view.appendChild(trade);
     ind.classList.add("on");
     trade.classList.remove("on");
@@ -349,6 +461,8 @@
         const s = (shs.items || []).find((x) => x.id === id);
         if (s) drawer(s.holder_name, kv([["Type", s.holder_type], ["Share", pct(s.share_pct)], ["Capital", fmt(s.capital_usd)], ["Since", s.since], ["Until", s.until || "—"]]), { type: "shareholder", href: s.profile_url, hrefLabel: "Open" });
       }
+      const gn = evt.target.closest(".gnode");
+      if (gn && gn.dataset.uid) { location.hash = "#/entity/" + gn.dataset.uid; return; }
       if (kind === "lic" && lic) {
         const l = (lic.items || []).find((x) => x.license_id === id);
         if (l) drawer(T("lic.type." + l.license_type, {}) || l.license_type, kv([["No.", l.license_no], ["Authority", l.authority], ["Issued", l.issued_at], ["Expires", l.expires_at], ["Status", l.status], ["Scope", l.scope]]), { type: "licence" });
