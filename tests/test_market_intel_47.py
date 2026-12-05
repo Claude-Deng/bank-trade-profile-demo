@@ -145,22 +145,27 @@ def test_engine_deterministic():
     assert sa == sb
 
 
-check("products and market stats seeded", test_products_seeded)
-check("origin rows equal customs exports", test_origin_matches_customs)
-check("peer levels nested", test_product_peers_levels)
-check("peers exclude self", test_peers_exclude_self)
-check("whitespace excludes entered markets", test_whitespace_codes)
-check("engine outputs ranked with confidence", test_engine_outputs)
-check("engine differs per company", test_engine_differs_by_company)
-check("empty company insufficient", test_engine_empty_company)
-check("advisor five sections", test_advisor_sections)
-check("advisor falls back without LLM", test_advisor_no_llm)
-check("advisor unknown entity", test_advisor_unknown_entity)
-check("engine deterministic", test_engine_deterministic)
+def main():
+    check("products and market stats seeded", test_products_seeded)
+    check("origin rows equal customs exports", test_origin_matches_customs)
+    check("peer levels nested", test_product_peers_levels)
+    check("peers exclude self", test_peers_exclude_self)
+    check("whitespace excludes entered markets", test_whitespace_codes)
+    check("engine outputs ranked with confidence", test_engine_outputs)
+    check("engine differs per company", test_engine_differs_by_company)
+    check("empty company insufficient", test_engine_empty_company)
+    check("advisor five sections", test_advisor_sections)
+    check("advisor falls back without LLM", test_advisor_no_llm)
+    check("advisor unknown entity", test_advisor_unknown_entity)
+    check("engine deterministic", test_engine_deterministic)
 
-ok = sum(1 for _, p, _ in CHECKS if p)
-print(json.dumps({"total": len(CHECKS), "passed": ok, "failed": len(CHECKS) - ok}, ensure_ascii=False))
-for name, p, err in CHECKS:
-    if not p:
-        print("FAIL", name, "->", err)
-sys.exit(0 if ok == len(CHECKS) else 1)
+    ok = sum(1 for _, p, _ in CHECKS if p)
+    print(json.dumps({"total": len(CHECKS), "passed": ok, "failed": len(CHECKS) - ok}, ensure_ascii=False))
+    for name, p, err in CHECKS:
+        if not p:
+            print("FAIL", name, "->", err)
+    sys.exit(0 if ok == len(CHECKS) else 1)
+
+
+if __name__ == "__main__":
+    main()
