@@ -105,3 +105,19 @@ powershell -File scripts/run_tests.ps1                  → 19 suites, all passe
 **改动**：迁移 `0025_event_evidence` 给 `entity_events` 增加 `evidence_no / evidence_authority / evidence_type / evidence_confidence / evidence_url`，9,484 条全部补齐（`synthetic_record`），`corporate.events()` 返回 `evidence` 结构；风险页签新增"事件证据"表与行内编号提示。
 
 **验证**：`tests/test_event_evidence_5a3.py` 7/7（证据齐全、编号唯一、无 verified 冒充、CORE04 被告案件存在）；实测 CORE01 风险页 10 条事件 + 6 条证据行渲染正常。
+
+## B1 — 风险 × 贸易交叉信号
+
+**问题**：风险事件（诉讼/处罚/变更）与贸易行为（出口下滑、市场集中、买家静默）此前各说各话，页面无法回答"这个风险有没有传导到生意上"。
+
+**实现**（`gti/engines/risk_signals.py`）：
+- `event_trade_drop`：事件后 6 个月出口对比前 6 个月，跌幅 ≥ 20% 触发。
+- `concentration_risk`：单一市场占比 ≥ 35% 且存在司法/行政事件。
+- `idle_buyer_penalty`：存在静默 ≥ 6 个月的买家且有行政处罚。
+- `build()` 输出 `{count, items, provenance="derived_from_events_and_trade"}`；`engine.build()` 新增 `risk_signals`。
+
+**数据**：`gti/migrations/0026_event_legal_projection.py` 将 W3 的 `legal_cases` / `penalties` 投影为 `entity_events` 的司法/行政事件（997 条），事件总数 10,481（司法 1,417）。
+
+**验证**：`tests/test_risk_signals_5b1.py` 8 项通过；CORE01 / CORE04 / CORE07 分别输出 1 / 1 / 2 条信号；页面"风险与事件"页签新增"交叉信号"表（信号、市场、指标、证据编号）。
+
+**未独立验证**：信号阈值（20% / 35% / 6 个月）沿用经验值，未做回测校准。
