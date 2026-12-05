@@ -590,12 +590,14 @@
 
   async function renderCompany(view, uid) {
     view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.loading"))}</div></div>`;
-    let e, net;
+    let e, rel;
     try { e = await get("/entities/" + encodeURIComponent(uid)); } catch (err) {
       view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.notfound"))}</div></div>`;
       return;
     }
-    try { net = await get("/entities/" + encodeURIComponent(uid) + "/network"); } catch (err) { net = { partners: [], buyers: [] }; }
+    // one request to the unified relations layer: partners, coverage, evidence
+    try { rel = await get("/entities/" + encodeURIComponent(uid) + "/relations"); }
+    catch (err) { rel = { markets: [], coverage: { markets: 0, buyer_evidence: {} } }; }
 
     state.uid = e.uid; localStorage.setItem("gti.uid", e.uid);
     const c = e.coverage || {};
@@ -647,8 +649,8 @@
           <div class="note">${esc((c.first_month || "—") + " → " + (c.last_month || "—"))}</div></div>
         <div class="card kpi"><div class="accent"></div>
           <div class="lab">${esc(T("company.kpi.partners"))}</div>
-          <div class="val">${esc((net.partners || []).length)}</div>
-          <div class="note">${(net.partners || []).length ? esc(T("company.kpi.top_note", { label: label(net.partners[0]), share: pct((net.partners[0].usd / (c.total_usd || 1)) * 100) })) : esc(T("common.none"))}</div></div>
+          <div class="val">${esc((rel.coverage && rel.coverage.markets) || 0)}</div>
+          <div class="note">${(rel.markets || []).length ? esc(T("company.kpi.top_note", { label: label(rel.markets[0]), share: pct(rel.markets[0].share_pct) })) : esc(T("common.none"))}</div></div>
       </div>
 
       <div class="grid g-2-1" style="margin-bottom:14px">

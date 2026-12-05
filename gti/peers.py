@@ -30,8 +30,17 @@ def _shift(month: str, months: int) -> str:
 
 
 def latest_month(conn: sqlite3.Connection, country: str = "VN") -> str:
+    """Latest month that carries a *valid* export row.
+
+    Invalid rows (zero/negative amount, transit) must not push the 18-month
+    window forward, otherwise a country with one bad row would shift every peer
+    statistic by a month or two.
+    """
     row = conn.execute(
-        "SELECT MAX(month) FROM trade_records WHERE country_code = ?", (country,)
+        """SELECT MAX(month) FROM trade_records
+           WHERE country_code = ? AND amount_usd > 0 AND transit_flag = 0
+             AND lower(direction) IN ('e','export')""",
+        (country,),
     ).fetchone()
     return row[0] or "2025-12"
 

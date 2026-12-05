@@ -51,7 +51,7 @@ def test_buyers_do_not_exceed_market_value(con):
     r = relations.for_entity(con, _uid(con, "CORE04"))
     by_market = {m["code"]: m["export_usd"] for m in r["markets"]}
     for b in r["buyers"]:
-        cap = by_market.get(b["country"], 0)
+        cap = by_market.get(b["country_code"], 0)
         assert b["amount_usd"] <= cap + 1.0, (b["name"], b["amount_usd"], cap)
 
 

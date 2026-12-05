@@ -24,7 +24,7 @@ import sqlite3
 import collections
 from datetime import date
 
-from . import peers as peerlib
+from . import peers as peerlib, relations
 
 # thresholds kept in one place so the demo text and the rules cannot drift
 TOP_PEER_MARKETS = 6
@@ -100,7 +100,9 @@ def _months_with_data(conn, eid: str) -> int:
 
 
 def _markets(conn, eid: str, start: str):
-    return _rows(conn, """
+    """Markets with valid export activity; partner set comes from relations."""
+    known = {m["code"] for m in relations.markets_all(conn, eid) if m["export_usd"] > 0}
+    rows = _rows(conn, """
         SELECT partner_country AS code,
                SUM(CASE WHEN month >= ? THEN amount_usd ELSE 0 END) AS last12,
                SUM(amount_usd) AS total,
@@ -111,9 +113,8 @@ def _markets(conn, eid: str, start: str):
         WHERE entity_id = ? AND transit_flag = 0 AND amount_usd > 0
           AND lower(direction) IN ('e', 'export') AND partner_country <> ''
         GROUP BY partner_country
-        HAVING last12 > 0
-        ORDER BY last12 DESC
     """, (start, eid))
+    return [r for r in rows if r["code"] in known and float(r["last12"] or 0) > 0]
 
 
 PEER_INDUSTRY = {
@@ -135,30 +136,21 @@ def _peer_markets(conn, industry: str, exclude_eid: str, months: int = 18):
 
 
 def _buyers(conn, eid: str):
-    return _rows(conn, """
-        SELECT b.name, b.country_code, COUNT(*) AS bls,
-               SUM(r.amount_usd) AS value,
-               MIN(r.declaration_date) AS first_date,
-               MAX(r.declaration_date) AS last_date
-        FROM bl_records r
-        JOIN buyers b ON b.buyer_id = r.importer_id
-        WHERE r.entity_id = ? AND r.amount_usd > 0
-        GROUP BY b.buyer_id
-        ORDER BY value DESC
-    """, (eid,))
+    """Only buyers named on bills of lading; no B/L means no buyer-level claim."""
+    return [
+        {"name": b["name"], "country_code": b["country_code"], "bls": b["bls"],
+         "value": b.get("amount_usd", b.get("usd", 0)), "first_date": b["first_date"], "last_date": b["last_date"]}
+        for b in relations.named_buyers(conn, eid)
+    ]
 
 
 def _suppliers(conn, eid: str):
-    return _rows(conn, """
-        SELECT c.legal_name AS name, c.country_code, c.uid,
-               SUM(t.amount_usd) AS value, COUNT(*) AS rows
-        FROM trade_records t
-        JOIN entities c ON c.uid = t.partner_entity_uid
-        WHERE t.entity_id = ? AND lower(t.direction) IN ('i', 'import')
-          AND t.amount_usd > 0
-        GROUP BY c.uid
-        ORDER BY value DESC
-    """, (eid,))
+    rows = relations.named_suppliers(conn, eid)
+    return [
+        {"name": r["name"], "country_code": r["code"], "uid": r["uid"],
+         "value": r["usd"], "rows": r["records"]}
+        for r in rows
+    ]
 
 
 def _alternative_suppliers(conn, eid: str, used: set[str], chapter: str, limit: int = 3):
@@ -169,6 +161,7 @@ def _alternative_suppliers(conn, eid: str, used: set[str], chapter: str, limit: 
             FROM trade_records t
             JOIN entities c ON c.uid = t.partner_entity_uid
             WHERE c.entity_type = 'counterparty' AND lower(t.direction) IN ('i','import')
+              AND t.amount_usd > 0 AND t.transit_flag = 0
               AND t.hs_chapter <> ''
             GROUP BY c.uid, t.hs_chapter
         ), main AS (
@@ -182,6 +175,7 @@ def _alternative_suppliers(conn, eid: str, used: set[str], chapter: str, limit: 
         JOIN main m ON m.uid = c.uid
         WHERE c.entity_type = 'counterparty' AND t.hs_chapter = ? AND m.ch = ?
           AND lower(t.direction) IN ('i', 'import') AND t.entity_id <> ?
+          AND t.amount_usd > 0 AND t.transit_flag = 0
         GROUP BY c.uid
         ORDER BY users DESC, value DESC
         LIMIT ?
@@ -233,6 +227,9 @@ def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
 
     buyers = _buyers(conn, eid) if months else []
     suppliers = _suppliers(conn, eid) if months else []
+    # where buyer-level evidence exists at all (B/L) and where it does not
+    buyer_ev = relations.buyer_evidence(conn, eid) if months else {
+        "markets": [], "markets_total": 0, "markets_with_bl": 0, "coverage_pct": 0.0}
     supplier_total = sum(float(s["value"]) for s in suppliers) or 1.0
 
     # ---------------------------------------------------------------- market growth
@@ -315,6 +312,8 @@ def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
                 "evidence": [
                     ("ev.whitespace_peers", {"market": best["code"], "peers": int(best["peers"]),
                                              "value": float(best["value"]), "industry": ent["industry"]}),
+                    ("ev.whitespace_window", {"months": peerlib.DEFAULT_WINDOW,
+                                              "own_markets": len(markets)}),
                     ("ev.company_absent", {"market": best["code"], "markets": len(markets)}),
                     ("ev.alt_markets", {"n": len(candidates),
                                          "markets": ", ".join(c["code"] for c in candidates[:4])}),
@@ -419,18 +418,51 @@ def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
                            {"chapter": chapter, "market": top["country_code"]}),
             "action": (("action.supplier_substitution" if alts else "action.supplier_single"),
                        {"n": len(alts), "market": top["country_code"]}),
+            "candidates": [
+                {"uid": a["uid"], "name": a["name"], "country": a["country_code"],
+                 "users": int(a["users"]), "value": round(float(a["value"] or 0), 2),
+                 "verified": False}
+                for a in alts
+            ],
             "gaps": [
                 ("gap.supplier_terms", {}),
+                ("gap.candidate_unverified", {}),
                 ("gap.synthetic", {}),
             ],
         })
+
+    # ---------------------------------------------------------- buyer evidence
+    # Trade exists in a market but no bill of lading names a buyer there. The
+    # honest output is "insufficient buyer evidence", never "buyer lost".
+    if months and buyer_ev["markets_total"] and buyer_ev["markets_with_bl"] < buyer_ev["markets_total"]:
+        gap_markets = [m for m in buyer_ev["markets"] if m["state"] == "customs_only"]
+        if gap_markets:
+            gm = max(gap_markets, key=lambda m: m["export_usd"])
+            items.append({
+                "code": "buyer_evidence_gap",
+                "type": "buyer_opportunity",
+                "market": gm["market"],
+                "score": float(gm["export_usd"]),
+                "evidence": [
+                    ("ev.buyer_gap", {"market": gm["market"], "value": gm["export_usd"],
+                                      "with_bl": buyer_ev["markets_with_bl"],
+                                      "total": buyer_ev["markets_total"]}),
+                ],
+                "finding": ("finding.buyer_evidence", {"market": gm["market"]}),
+                "hypothesis": ("hyp.buyer_evidence", {"market": gm["market"]}),
+                "action": ("action.buyer_evidence", {"market": gm["market"]}),
+                "gaps": [
+                    ("gap.buyer_evidence", {"market": gm["market"]}),
+                    ("gap.synthetic", {}),
+                ],
+            })
 
     # ---------------------------------------------------------------- ordering
     # One item per story so a loud buyer number cannot hide the market story and
     # vice versa. Market first, then buyer, then supply; ties by score.
     priority = {"market_scale": 0, "market_growth": 1, "buyer_replace": 2,
                 "supplier_substitution": 3, "buyer_concentration": 4,
-                "market_whitespace": 5}
+                "market_whitespace": 5, "buyer_evidence_gap": 6}
     codes = [i["code"] for i in items]
     if "buyer_replace" in codes:
         items = [i for i in items if i["code"] != "buyer_concentration"]
@@ -462,6 +494,11 @@ def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
             "yoy_pct": (round((last12 - prev12) * 100.0 / prev12, 1) if prev12 else None),
             "first_month": first_month, "last_month": last_month,
             "months_with_data": _months_with_data(conn, eid),
+            "buyer_evidence": {
+                "markets_total": buyer_ev["markets_total"],
+                "markets_with_bl": buyer_ev["markets_with_bl"],
+                "coverage_pct": buyer_ev["coverage_pct"],
+            },
         },
         "insufficient": months == 0,
         "opportunities": items,

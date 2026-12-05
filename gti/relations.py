@@ -1,7 +1,21 @@
-"""Relation graph for one entity: markets, chapters, buyers, suppliers, lanes, peers.
+"""Unified relations layer (GTI Demo 4.1).
 
-Everything here is a query over the read-only views created by 0006_relations.
-No business rules are computed in the frontend; the numbers come from SQL.
+Every number shown to a user — on the dashboard, the company page, the network
+graph or an opportunity card — must be produced here, from the same SQL, with
+the same validity rule:
+
+    amount_usd > 0 AND transit_flag = 0
+
+Directions are always compared with ``lower(direction) IN ('e','export')`` so the
+Chinese ``E/I`` rows and the Vietnamese ``export/import`` rows behave the same.
+
+Consumers:
+
+    gti/repo.py::network()          -> thin projection of markets_all/named_*
+    gti/opportunity.py              -> markets_all / trade_totals / named_*
+    /v1/entities/{uid}/relations    -> for_entity()
+
+Keeping the queries here is what makes "same company, same number" testable.
 """
 from __future__ import annotations
 
@@ -18,10 +32,13 @@ MAX_LANES = 4
 IDLE_DAYS = 120
 NEW_BUYER_MONTHS = 6
 
+EXPORT_SQL = "lower(t.direction) IN ('e','export')"
+IMPORT_SQL = "lower(t.direction) IN ('i','import')"
+VALID_SQL = "t.amount_usd > 0 AND t.transit_flag = 0"
+
 
 def _rows(conn: sqlite3.Connection, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
-    cur = conn.execute(sql, params)
-    return cur.fetchall()
+    return conn.execute(sql, params).fetchall()
 
 
 def _share(part: float, total: float) -> float:
@@ -35,121 +52,339 @@ def _month_index(m: str) -> int:
     return int(y) * 12 + int(mo) - 1
 
 
-def _month_label(idx: int) -> str:
-    return f"{idx // 12:04d}-{idx % 12 + 1:02d}"
-
-
 def _days_between(a: str, b: str) -> int:
     ya, ma, da = (int(x) for x in a.split("-"))
     yb, mb, db = (int(x) for x in b.split("-"))
     return (date(yb, mb, db) - date(ya, ma, da)).days
 
 
-def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
-    ent = conn.execute(
-        """SELECT e.*, (SELECT COUNT(DISTINCT month) FROM trade_records t
-                        WHERE t.entity_id = e.entity_id AND t.amount_usd > 0) AS months,
-                  (SELECT MIN(month) FROM trade_records t WHERE t.entity_id = e.entity_id AND t.amount_usd > 0) AS first_month,
-                  (SELECT MAX(month) FROM trade_records t WHERE t.entity_id = e.entity_id AND t.amount_usd > 0) AS last_month
-           FROM entities e WHERE e.uid = ?""",
-        (uid,),
+def _label(conn, code: str) -> dict:
+    row = conn.execute(
+        "SELECT label, label_en, label_vi FROM countries WHERE code = ?", (code,)
     ).fetchone()
-    if ent is None:
-        raise LookupError(uid)
+    if row is None:
+        return {"label": code, "label_en": code, "label_vi": code}
+    return {
+        "label": row["label"] or code,
+        "label_en": row["label_en"] or code,
+        "label_vi": row["label_vi"] or row["label_en"] or code,
+    }
 
-    eid = ent["entity_id"]
-    as_of = ent["last_month"] or ""
-    totals = conn.execute(
-        """SELECT SUM(CASE WHEN lower(direction) IN ('e','export') THEN amount_usd ELSE 0 END) AS export_usd,
-                  SUM(CASE WHEN lower(direction) IN ('i','import') THEN amount_usd ELSE 0 END) AS import_usd
-           FROM trade_records WHERE entity_id = ? AND amount_usd > 0""",
+
+# ---------------------------------------------------------------------------
+# primitives — one definition each, all transit-filtered
+# ---------------------------------------------------------------------------
+
+def trade_totals(conn: sqlite3.Connection, eid: str) -> dict:
+    """Export/import totals, months and range over valid rows only."""
+    row = conn.execute(
+        f"""SELECT
+              COALESCE(SUM(CASE WHEN {EXPORT_SQL} THEN t.amount_usd ELSE 0 END), 0) AS export_usd,
+              COALESCE(SUM(CASE WHEN {IMPORT_SQL} THEN t.amount_usd ELSE 0 END), 0) AS import_usd,
+              COUNT(*) AS records,
+              COUNT(DISTINCT t.month) AS months,
+              MIN(t.month) AS first_month,
+              MAX(t.month) AS last_month
+            FROM trade_records t
+            WHERE t.entity_id = ? AND {VALID_SQL}""",
         (eid,),
     ).fetchone()
-    export_total = float(totals["export_usd"] or 0.0)
-    imp_total = float(totals["import_usd"] or 0.0)
+    return {
+        "export_usd": round(float(row["export_usd"] or 0), 2),
+        "import_usd": round(float(row["import_usd"] or 0), 2),
+        "total_usd": round(float(row["export_usd"] or 0) + float(row["import_usd"] or 0), 2),
+        "records": int(row["records"] or 0),
+        "months": int(row["months"] or 0),
+        "first_month": row["first_month"],
+        "last_month": row["last_month"],
+    }
 
-    # ---- markets ---------------------------------------------------------
-    mrows = _rows(
-        conn,
-        """SELECT m.market, m.export_usd, m.import_usd, m.records, m.months, m.first_month, m.last_month,
-                  c.label AS label, c.label_en, c.label_vi
-           FROM v_entity_market m LEFT JOIN countries c ON c.code = m.market
-           WHERE m.entity_id = ? AND m.export_usd > 0 ORDER BY m.export_usd DESC LIMIT ?""",
-        (eid, MAX_MARKETS),
-    )
-    markets = []
-    for r in mrows:
-        chapters = _rows(
-            conn,
-            """SELECT x.chapter, h.label AS label, h.label_en, h.label_vi, x.usd AS export_usd
-               FROM v_entity_market_chapter x LEFT JOIN hs_chapters h ON h.chapter = x.chapter
-               WHERE x.entity_id = ? AND x.market = ? AND x.usd > 0
-               ORDER BY x.usd DESC LIMIT 3""",
-            (eid, r["market"]),
-        )
-        buyers = _rows(
-            conn,
-            """SELECT b.buyer_id, b.buyer_name, b.buyer_country, b.amount_usd, b.shipments, b.last_date
-               FROM v_buyer_activity b
-               WHERE b.entity_id = ? AND b.buyer_country = ?
-               ORDER BY b.amount_usd DESC LIMIT 3""",
-            (eid, r["market"]),
-        )
-        lanes = _rows(
-            conn,
-            """SELECT l.from_port, l.to_port, l.shipments, l.amount_usd
-               FROM v_lane_activity l WHERE l.entity_id = ? AND l.market = ?
-               ORDER BY l.amount_usd DESC LIMIT 2""",
-            (eid, r["market"]),
-        )
-        markets.append({
-            "code": r["market"],
-            "label": r["label"] or r["market"],
-            "label_en": r["label_en"] or r["market"],
-            "label_vi": r["label_vi"] or r["label_en"] or r["market"],
-            "export_usd": round(float(r["export_usd"] or 0), 2),
-            "import_usd": round(float(r["import_usd"] or 0), 2),
-            "share_pct": _share(float(r["export_usd"] or 0), export_total),
+
+def markets_all(conn: sqlite3.Connection, eid: str, limit: int | None = None) -> list[dict]:
+    """Every partner country with valid trade, export and import side by side."""
+    sql = f"""SELECT t.partner_country AS code,
+                     COALESCE(SUM(CASE WHEN {EXPORT_SQL} THEN t.amount_usd ELSE 0 END), 0) AS export_usd,
+                     COALESCE(SUM(CASE WHEN {IMPORT_SQL} THEN t.amount_usd ELSE 0 END), 0) AS import_usd,
+                     SUM(t.amount_usd) AS usd,
+                     COUNT(*) AS records,
+                     MIN(t.month) AS first_month,
+                     MAX(t.month) AS last_month
+              FROM trade_records t
+              WHERE t.entity_id = ? AND {VALID_SQL} AND t.partner_country <> ''
+              GROUP BY t.partner_country
+              ORDER BY usd DESC"""
+    params: tuple = (eid,)
+    if limit:
+        sql += " LIMIT ?"
+        params += (limit,)
+    out = []
+    for r in _rows(conn, sql, params):
+        lab = _label(conn, r["code"])
+        exp_v = round(float(r["export_usd"] or 0), 2)
+        imp_v = round(float(r["import_usd"] or 0), 2)
+        out.append({
+            "code": r["code"],
+            "label": lab["label"], "label_en": lab["label_en"], "label_vi": lab["label_vi"],
+            "usd": round(float(r["usd"] or 0), 2),
+            "export_usd": exp_v, "import_usd": imp_v,
             "records": int(r["records"]),
-            "months": int(r["months"]),
-            "first_month": r["first_month"],
-            "last_month": r["last_month"],
-            "chapters": [
-                {
-                    "chapter": c["chapter"],
-                    "label": c["label"] or c["chapter"],
-                    "label_en": c["label_en"] or c["chapter"],
-                    "label_vi": c["label_vi"] or c["label_en"] or c["chapter"],
-                    "export_usd": round(float(c["export_usd"] or 0), 2),
-                }
-                for c in chapters
-            ],
-            "buyers": [
-                {
-                    "buyer_id": b["buyer_id"],
-                    "name": b["buyer_name"],
-                    "country": b["buyer_country"],
-                    "amount_usd": round(float(b["amount_usd"] or 0), 2),
-                    "shipments": int(b["shipments"]),
-                    "last_date": b["last_date"],
-                }
-                for b in buyers
-            ],
+            "first_month": r["first_month"], "last_month": r["last_month"],
+            "direction": ("both" if exp_v and imp_v else ("export" if exp_v else "import")),
+        })
+    return out
+
+
+def market_chapters(conn: sqlite3.Connection, eid: str, market: str, limit: int = 3) -> list[dict]:
+    rows = _rows(
+        conn,
+        f"""SELECT t.hs_chapter AS chapter, SUM(t.amount_usd) AS usd
+            FROM trade_records t
+            WHERE t.entity_id = ? AND t.partner_country = ? AND {VALID_SQL}
+              AND {EXPORT_SQL} AND t.hs_chapter <> ''
+            GROUP BY t.hs_chapter ORDER BY usd DESC LIMIT ?""",
+        (eid, market, limit),
+    )
+    out = []
+    for r in rows:
+        lab = conn.execute(
+            "SELECT label, label_en, label_vi FROM hs_chapters WHERE chapter = ?", (r["chapter"],)
+        ).fetchone()
+        out.append({
+            "chapter": r["chapter"],
+            "label": (lab["label"] if lab else r["chapter"]) or r["chapter"],
+            "label_en": (lab["label_en"] if lab else r["chapter"]) or r["chapter"],
+            "label_vi": (lab["label_vi"] if lab else r["chapter"]) or r["chapter"],
+            "export_usd": round(float(r["usd"] or 0), 2),
+        })
+    return out
+
+
+def named_buyers(conn: sqlite3.Connection, eid: str, limit: int | None = None) -> list[dict]:
+    """Buyers named on bills of lading (the only buyer-level evidence we have)."""
+    sql = """SELECT b.buyer_id, b.name, b.city, b.state, b.country, b.country_code,
+                    SUM(r.amount_usd) AS usd, COUNT(*) AS bls,
+                    MIN(r.declaration_date) AS first_date, MAX(r.declaration_date) AS last_date,
+                    COUNT(DISTINCT r.port_discharge) AS lanes
+             FROM bl_records r JOIN buyers b ON b.buyer_id = r.importer_id
+             WHERE r.entity_id = ? AND r.amount_usd > 0
+             GROUP BY b.buyer_id ORDER BY usd DESC"""
+    params: tuple = (eid,)
+    if limit:
+        sql += " LIMIT ?"
+        params += (limit,)
+    out = []
+    for r in _rows(conn, sql, params):
+        lab = _label(conn, r["country_code"])
+        out.append({
+            "buyer_id": r["buyer_id"], "name": r["name"],
+            "city": r["city"], "state": r["state"], "country": r["country"],
+            "country_code": r["country_code"],
+            "country_name": lab["label"], "country_name_en": lab["label_en"],
+            "usd": round(float(r["usd"] or 0), 2),
+            "amount_usd": round(float(r["usd"] or 0), 2),
+            "bls": int(r["bls"]), "shipments": int(r["bls"]),
+            "first": (r["first_date"] or "")[:7], "last": (r["last_date"] or "")[:7],
+            "last_date": r["last_date"], "first_date": r["first_date"],
+            "lanes": int(r["lanes"] or 0),
+            "direction": "export", "evidence": "bill_of_lading", "aggregate": False,
+        })
+    return out
+
+
+def named_suppliers(conn: sqlite3.Connection, eid: str, limit: int | None = None) -> list[dict]:
+    """Named counterparties on the import side (a supplier node needs a name)."""
+    sql = f"""SELECT t.partner_entity_uid AS uid, t.partner_country AS code,
+                     SUM(t.amount_usd) AS usd, COUNT(*) AS records,
+                     MIN(t.month) AS first_month, MAX(t.month) AS last_month
+              FROM trade_records t
+              WHERE t.entity_id = ? AND {VALID_SQL} AND {IMPORT_SQL}
+                AND t.partner_entity_uid IS NOT NULL AND t.partner_entity_uid <> ''
+              GROUP BY t.partner_entity_uid
+              ORDER BY usd DESC"""
+    params: tuple = (eid,)
+    if limit:
+        sql += " LIMIT ?"
+        params += (limit,)
+    out = []
+    for r in _rows(conn, sql, params):
+        ent = conn.execute(
+            "SELECT legal_name, english_name, native_name, country_code FROM entities WHERE uid = ?",
+            (r["uid"],),
+        ).fetchone()
+        name = (ent["english_name"] or ent["legal_name"] or ent["native_name"]) if ent else None
+        if not name:
+            continue
+        code = (ent["country_code"] if ent else None) or r["code"]
+        lab = _label(conn, code)
+        out.append({
+            "uid": r["uid"], "name": name, "code": code,
+            "country_name": lab["label"], "country_name_en": lab["label_en"],
+            "label": name, "label_en": name, "label_vi": name,
+            "usd": round(float(r["usd"] or 0), 2),
+            "amount_usd": round(float(r["usd"] or 0), 2),
+            "records": int(r["records"]),
+            "first": r["first_month"], "last": r["last_month"],
+            "direction": "import", "evidence": "customs_import", "aggregate": False,
+        })
+    return out
+
+
+def supplier_chapters(conn: sqlite3.Connection, eid: str, supplier_uid: str, limit: int = 3) -> list[dict]:
+    rows = _rows(
+        conn,
+        f"""SELECT t.hs_chapter AS chapter, SUM(t.amount_usd) AS usd
+            FROM trade_records t
+            WHERE t.entity_id = ? AND t.partner_entity_uid = ? AND {VALID_SQL} AND {IMPORT_SQL}
+              AND t.hs_chapter <> ''
+            GROUP BY t.hs_chapter ORDER BY usd DESC LIMIT ?""",
+        (eid, supplier_uid, limit),
+    )
+    return [{"chapter": r["chapter"], "amount_usd": round(float(r["usd"] or 0), 2)} for r in rows]
+
+
+def lanes_all(conn: sqlite3.Connection, eid: str, limit: int = MAX_LANES) -> list[dict]:
+    rows = _rows(
+        conn,
+        """SELECT from_port, to_port, market, shipments, amount_usd, first_date, last_date
+           FROM v_lane_activity WHERE entity_id = ?
+           ORDER BY amount_usd DESC LIMIT ?""",
+        (eid, limit),
+    )
+    return [{
+        "from": r["from_port"], "to": r["to_port"], "market": r["market"],
+        "shipments": int(r["shipments"]),
+        "amount_usd": round(float(r["amount_usd"] or 0), 2),
+        "first_date": r["first_date"], "last_date": r["last_date"],
+    } for r in rows]
+
+
+def buyer_evidence(conn: sqlite3.Connection, eid: str) -> dict:
+    """Where buyer-level evidence exists and where it is missing.
+
+    Three states, never conflated:
+      * bill_of_lading — a buyer is named on a B/L for that market;
+      * customs_only   — exports exist but no B/L, so no buyer can be named;
+      * none           — no export at all to that market.
+    """
+    bl = _rows(
+        conn,
+        """SELECT b.country_code AS market, COUNT(DISTINCT b.buyer_id) AS buyers,
+                  SUM(r.amount_usd) AS usd, COUNT(*) AS bls
+           FROM bl_records r JOIN buyers b ON b.buyer_id = r.importer_id
+           WHERE r.entity_id = ? AND r.amount_usd > 0
+           GROUP BY b.country_code""",
+        (eid,),
+    )
+    bl_map = {r["market"]: r for r in bl}
+    markets = [m for m in markets_all(conn, eid) if m["export_usd"] > 0]
+    per_market = []
+    for m in markets:
+        hit = bl_map.get(m["code"])
+        if hit:
+            state = "bill_of_lading"
+            buyers = int(hit["buyers"] or 0)
+            bl_usd = round(float(hit["usd"] or 0), 2)
+        else:
+            state = "customs_only"
+            buyers, bl_usd = 0, 0.0
+        per_market.append({
+            "market": m["code"],
+            "export_usd": m["export_usd"],
+            "state": state,
+            "buyers": buyers,
+            "bl_usd": bl_usd,
+            "coverage_pct": _share(bl_usd, m["export_usd"]),
+        })
+    with_bl = [m for m in per_market if m["state"] == "bill_of_lading"]
+    return {
+        "markets": per_market,
+        "markets_total": len(per_market),
+        "markets_with_bl": len(with_bl),
+        "coverage_pct": _share(len(with_bl), len(per_market)),
+        "no_export": len(per_market) == 0,
+    }
+
+
+def peer_view(conn: sqlite3.Connection, ent, eid: str, own_markets: set[str]) -> dict:
+    """Peer block: true total, returned sample and per-market stats (one basis)."""
+    country = ent["country_code"]
+    industry = ent["industry"]
+    total = peerlib.peer_count(conn, country, industry, eid)
+    rows = peerlib.market_stats(conn, country, industry, eid, limit=8)
+    return {
+        "count": total,                 # kept for the existing UI
+        "total_count": total,           # true number of peers, never truncated
+        "returned_count": len(rows),    # sample size shown
+        "window_months": peerlib.DEFAULT_WINDOW,
+        "industries": list(peerlib.industry_keys(industry)),
+        "markets": [
+            {
+                "code": r["market"],
+                "entities": int(r["entities"]),
+                "export_usd": round(float(r["usd"] or 0), 2),
+                "has_self": r["market"] in own_markets,
+            }
+            for r in rows
+        ],
+    }
+
+
+# ---------------------------------------------------------------------------
+# public API
+# ---------------------------------------------------------------------------
+
+def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
+    ent = conn.execute("SELECT * FROM entities WHERE uid = ?", (uid,)).fetchone()
+    if ent is None:
+        raise LookupError(uid)
+    eid = ent["entity_id"]
+
+    totals = trade_totals(conn, eid)
+    export_total = totals["export_usd"]
+    imp_total = totals["import_usd"]
+
+    every_market = markets_all(conn, eid)
+    all_markets = [m for m in every_market if m["export_usd"] > 0]
+    top_markets = all_markets[:MAX_MARKETS]
+
+    evidence = buyer_evidence(conn, eid)
+    ev_by_market = {m["market"]: m for m in evidence["markets"]}
+
+    markets = []
+    for m in top_markets:
+        ev = ev_by_market.get(m["code"], {})
+        buyers = [b for b in named_buyers(conn, eid) if b["country_code"] == m["code"]][:3]
+        markets.append({
+            "code": m["code"],
+            "label": m["label"], "label_en": m["label_en"], "label_vi": m["label_vi"],
+            "export_usd": m["export_usd"],
+            "import_usd": m["import_usd"],
+            "share_pct": _share(m["export_usd"], export_total),
+            "records": m["records"],
+            "months": _market_months(conn, eid, m["code"]),
+            "first_month": m["first_month"], "last_month": m["last_month"],
+            "first": m["first_month"], "last": m["last_month"],
+            "buyer_evidence": ev.get("state", "none"),
+            "buyer_coverage_pct": ev.get("coverage_pct", 0.0),
+            "chapters": market_chapters(conn, eid, m["code"]),
+            "buyers": [{
+                "buyer_id": b["buyer_id"], "name": b["name"], "country": b["country_code"],
+                "amount_usd": b["usd"], "shipments": b["bls"], "last_date": b["last"],
+            } for b in buyers],
             "lanes": [
-                {"from": l["from_port"], "to": l["to_port"], "shipments": int(l["shipments"]),
-                 "amount_usd": round(float(l["amount_usd"] or 0), 2)}
-                for l in lanes
-            ],
+                {"from": l["from"], "to": l["to"], "shipments": l["shipments"], "amount_usd": l["amount_usd"]}
+                for l in lanes_all(conn, eid) if l["market"] == m["code"]
+            ][:2],
         })
 
-    # ---- sourcing (import side, by country) ------------------------------
+    # sourcing by country, same validity rule as import_total
     src_rows = _rows(
         conn,
-        """SELECT t.partner_country AS market, SUM(t.amount_usd) AS usd,
-                  COUNT(DISTINCT t.partner_entity_uid) AS suppliers, COUNT(*) AS records
-           FROM trade_records t
-           WHERE t.entity_id = ? AND lower(t.direction) IN ('i','import') AND t.amount_usd > 0
-           GROUP BY t.partner_country ORDER BY usd DESC LIMIT 5""",
+        f"""SELECT t.partner_country AS market, SUM(t.amount_usd) AS usd,
+                   COUNT(DISTINCT t.partner_entity_uid) AS suppliers, COUNT(*) AS records
+            FROM trade_records t
+            WHERE t.entity_id = ? AND {VALID_SQL} AND {IMPORT_SQL}
+            GROUP BY t.partner_country ORDER BY usd DESC LIMIT 5""",
         (eid,),
     )
     sourcing = [{
@@ -160,183 +395,89 @@ def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
         "records": int(r["records"]),
     } for r in src_rows]
 
-    # ---- chapters --------------------------------------------------------
+    # chapters across all export markets
     crows = _rows(
         conn,
-        """SELECT x.chapter, h.label AS label, h.label_en, h.label_vi,
-                  SUM(x.usd) AS export_usd, COUNT(DISTINCT x.market) AS markets
-           FROM v_entity_market_chapter x LEFT JOIN hs_chapters h ON h.chapter = x.chapter
-           WHERE x.entity_id = ? AND x.usd > 0
-           GROUP BY x.chapter ORDER BY export_usd DESC LIMIT ?""",
+        f"""SELECT t.hs_chapter AS chapter, SUM(t.amount_usd) AS export_usd,
+                   COUNT(DISTINCT t.partner_country) AS markets
+            FROM trade_records t
+            WHERE t.entity_id = ? AND {VALID_SQL} AND {EXPORT_SQL} AND t.hs_chapter <> ''
+            GROUP BY t.hs_chapter ORDER BY export_usd DESC LIMIT ?""",
         (eid, MAX_CHAPTERS),
     )
     chapters = []
     for r in crows:
+        lab = conn.execute(
+            "SELECT label, label_en, label_vi FROM hs_chapters WHERE chapter = ?", (r["chapter"],)
+        ).fetchone()
         top = _rows(
             conn,
-            """SELECT market, usd AS export_usd FROM v_entity_market_chapter
-               WHERE entity_id = ? AND chapter = ? AND usd > 0
-               ORDER BY usd DESC LIMIT 3""",
+            f"""SELECT t.partner_country AS market, SUM(t.amount_usd) AS usd
+                FROM trade_records t
+                WHERE t.entity_id = ? AND t.hs_chapter = ? AND {VALID_SQL} AND {EXPORT_SQL}
+                GROUP BY t.partner_country ORDER BY usd DESC LIMIT 3""",
             (eid, r["chapter"]),
         )
         chapters.append({
             "chapter": r["chapter"],
-            "label": r["label"] or r["chapter"],
-            "label_en": r["label_en"] or r["chapter"],
-            "label_vi": r["label_vi"] or r["label_en"] or r["chapter"],
+            "label": (lab["label"] if lab else r["chapter"]) or r["chapter"],
+            "label_en": (lab["label_en"] if lab else r["chapter"]) or r["chapter"],
+            "label_vi": (lab["label_vi"] if lab else r["chapter"]) or r["chapter"],
             "export_usd": round(float(r["export_usd"] or 0), 2),
             "share_pct": _share(float(r["export_usd"] or 0), export_total),
             "markets": int(r["markets"]),
-            "top_markets": [{"code": t["market"], "export_usd": round(float(t["export_usd"] or 0), 2)} for t in top],
+            "top_markets": [{"code": t["market"], "export_usd": round(float(t["usd"] or 0), 2)} for t in top],
         })
 
-    # ---- buyers ----------------------------------------------------------
-    brows = _rows(
-        conn,
-        """SELECT * FROM v_buyer_activity WHERE entity_id = ?
-           ORDER BY amount_usd DESC LIMIT ?""",
-        (eid, MAX_BUYERS),
-    )
+    # buyers: only those with B/L evidence, with their status derived from dates
+    as_of = totals["last_month"] or ""
     as_of_idx = _month_index(as_of) if as_of else None
-    buyers = []
-    for b in brows:
-        chs = _rows(
-            conn,
-            """SELECT chapter, amount_usd FROM v_buyer_chapter
-               WHERE entity_id = ? AND buyer_id = ? ORDER BY amount_usd DESC LIMIT 2""",
-            (eid, b["buyer_id"]),
-        )
-        first_idx = _month_index(b["first_date"][:7])
+    buyers = named_buyers(conn, eid, limit=MAX_BUYERS)
+    for b in buyers:
+        first_idx = _month_index(b["first"]) if b["first"] else 0
         status = "active"
-        if as_of_idx is not None and as_of_idx - first_idx < NEW_BUYER_MONTHS:
+        if as_of_idx is not None and first_idx and as_of_idx - first_idx < NEW_BUYER_MONTHS:
             status = "new"
         if as_of and b["last_date"] and _days_between(b["last_date"], as_of + "-28") > IDLE_DAYS:
             status = "idle"
-        buyers.append({
-            "buyer_id": b["buyer_id"],
-            "name": b["buyer_name"],
-            "country": b["buyer_country"],
-            "city": b["buyer_city"],
-            "amount_usd": round(float(b["amount_usd"] or 0), 2),
-            "shipments": int(b["shipments"]),
-            "first_date": b["first_date"],
-            "last_date": b["last_date"],
-            "lanes": int(b["lanes"]),
-            "chapters": [{"chapter": c["chapter"], "amount_usd": round(float(c["amount_usd"] or 0), 2)} for c in chs],
-            "status": status,
+        b["status"] = status
+        b["chapters"] = [
+            {"chapter": c["chapter"], "amount_usd": round(float(c["amount_usd"] or 0), 2)}
+            for c in _rows(
+                conn,
+                """SELECT chapter, amount_usd FROM v_buyer_chapter
+                   WHERE entity_id = ? AND buyer_id = ? ORDER BY amount_usd DESC LIMIT 2""",
+                (eid, b["buyer_id"]),
+            )
+        ]
+
+    # suppliers: named counterparties on the import side
+    suppliers = []
+    for s in named_suppliers(conn, eid, limit=None)[:MAX_SUPPLIERS]:
+        chapters_of = supplier_chapters(conn, eid, s["uid"])
+        suppliers.append({
+            "uid": s["uid"], "name": s["name"], "country": s["code"],
+            "chapter": chapters_of[0]["chapter"] if chapters_of else "",
+            "chapters": chapters_of,
+            "amount_usd": s["usd"],
+            "records": s["records"],
+            "share_pct": _share(s["usd"], imp_total),
+            "first_month": s["first"], "last_month": s["last"],
         })
 
-    # ---- suppliers -------------------------------------------------------
-    srows = _rows(
-        conn,
-        """SELECT s.supplier_uid, s.supplier_country, s.chapter,
-                  SUM(s.amount_usd) AS chapter_usd,
-                  MIN(s.first_month) AS first_month, MAX(s.last_month) AS last_month,
-                  e.entity_name AS name, e.country_code AS country_code
-           FROM v_entity_supplier s LEFT JOIN entities e ON e.uid = s.supplier_uid
-           WHERE s.entity_id = ?
-           GROUP BY s.supplier_uid, s.chapter""",
-        (eid,),
-    )
-    # a supplier can ship several chapters; report the chapter that carries the
-    # most value instead of letting SQLite pick an arbitrary row
-    by_supplier: dict[str, dict] = {}
-    for r in srows:
-        cur = by_supplier.setdefault(
-            r["supplier_uid"],
-            {
-                "uid": r["supplier_uid"],
-                "name": r["name"] or r["supplier_uid"],
-                "country": r["country_code"] or r["supplier_country"],
-                "chapter": r["chapter"],
-                "chapter_usd": 0.0,
-                "amount_usd": 0.0,
-                "first_month": r["first_month"],
-                "last_month": r["last_month"],
-                "chapters": [],
-            },
-        )
-        cur["amount_usd"] += float(r["chapter_usd"] or 0)
-        cur["chapters"].append({"chapter": r["chapter"], "amount_usd": round(float(r["chapter_usd"] or 0), 2)})
-        if float(r["chapter_usd"] or 0) > cur["chapter_usd"]:
-            cur["chapter_usd"] = float(r["chapter_usd"] or 0)
-            cur["chapter"] = r["chapter"]
-        if r["first_month"] and (cur["first_month"] is None or r["first_month"] < cur["first_month"]):
-            cur["first_month"] = r["first_month"]
-        if r["last_month"] and (cur["last_month"] is None or r["last_month"] > cur["last_month"]):
-            cur["last_month"] = r["last_month"]
-    srows = sorted(by_supplier.values(), key=lambda x: x["amount_usd"], reverse=True)[:MAX_SUPPLIERS]
-    suppliers = [{
-        "uid": s["uid"],
-        "name": s["name"],
-        "country": s["country"],
-        "chapter": s["chapter"],
-        "chapters": sorted(s["chapters"], key=lambda c: c["amount_usd"], reverse=True)[:3],
-        "amount_usd": round(s["amount_usd"], 2),
-        "share_pct": _share(s["amount_usd"], imp_total),
-        "first_month": s["first_month"],
-        "last_month": s["last_month"],
-    } for s in srows]
+    own_markets = {m["code"] for m in all_markets}
+    peers = peer_view(conn, ent, eid, own_markets)
 
-    # ---- lanes -----------------------------------------------------------
-    lrows = _rows(
-        conn,
-        """SELECT from_port, to_port, market, shipments, amount_usd, first_date, last_date
-           FROM v_lane_activity WHERE entity_id = ?
-           ORDER BY amount_usd DESC LIMIT ?""",
-        (eid, MAX_LANES),
-    )
-    lanes = [{
-        "from": l["from_port"], "to": l["to_port"], "market": l["market"],
-        "shipments": int(l["shipments"]), "amount_usd": round(float(l["amount_usd"] or 0), 2),
-        "first_date": l["first_date"], "last_date": l["last_date"],
-    } for l in lrows]
-
-    # ---- peers (same province + industry) --------------------------------
-    peer_rows = _rows(
-        conn,
-        """SELECT e.entity_id, e.entity_name, e.uid,
-                  (SELECT SUM(CASE WHEN lower(direction) IN ('e','export') THEN amount_usd ELSE 0 END)
-                     FROM trade_records t WHERE t.entity_id = e.entity_id) AS export_usd
-           FROM entities e
-           WHERE e.country_code = ? AND e.industry = ? AND e.entity_id <> ? AND COALESCE(e.entity_type,'') = 'company'
-           ORDER BY export_usd DESC LIMIT 40""",
-        (ent["country_code"], ent["industry"], eid),
-    )
-    # every market the company exports to, not just the six shown on the card,
-    # otherwise a small market is reported as an untapped peer gap
-    own_markets = {
-        r["market"]
-        for r in _rows(
-            conn,
-            """SELECT DISTINCT partner_country AS market FROM trade_records
-               WHERE entity_id = ? AND amount_usd > 0 AND transit_flag = 0
-                 AND lower(direction) IN ('e','export')""",
-            (eid,),
-        )
-    }
-    peer_market_rows = peerlib.market_stats(conn, ent["country_code"], ent["industry"], eid, limit=8)
-    peers = {
-        "count": peerlib.peer_count(conn, ent["country_code"], ent["industry"], eid),
-        "window_months": peerlib.DEFAULT_WINDOW,
-        "markets": [
-            {
-                "code": r["market"],
-                "entities": int(r["entities"]),
-                "export_usd": round(float(r["usd"] or 0), 2),
-                "has_self": r["market"] in own_markets,
-            }
-            for r in peer_market_rows
-        ],
-    }
-
-    # ---- coverage & gaps -------------------------------------------------
-    companies = sum(1 for _ in range(0))  # placeholder for symmetry
     gaps = []
     if not buyers:
         gaps.append({"key": "gap.no_buyers", "params": {}})
     if export_total <= 0:
         gaps.append({"key": "gap.no_trade", "params": {}})
+    if evidence["markets_total"] and evidence["markets_with_bl"] < evidence["markets_total"]:
+        gaps.append({"key": "gap.buyer_evidence", "params": {
+            "with_bl": evidence["markets_with_bl"],
+            "total": evidence["markets_total"],
+        }})
     if ent["data_status"] == "synthetic":
         gaps.append({"key": "gap.synthetic", "params": {}})
 
@@ -356,11 +497,20 @@ def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
         },
         "as_of": as_of,
         "coverage": {
-            "months": int(ent["months"] or 0),
-            "first_month": ent["first_month"],
-            "last_month": ent["last_month"],
-            "export_usd": round(export_total, 2),
-            "import_usd": round(imp_total, 2),
+            "months": totals["months"],
+            "first_month": totals["first_month"],
+            "last_month": totals["last_month"],
+            "export_usd": export_total,
+            "import_usd": imp_total,
+            "total_usd": totals["total_usd"],
+            "records": totals["records"],
+            "markets": len(every_market),
+            "export_markets": len(all_markets),
+            "buyer_evidence": {
+                "markets_total": evidence["markets_total"],
+                "markets_with_bl": evidence["markets_with_bl"],
+                "coverage_pct": evidence["coverage_pct"],
+            },
         },
         "markets": markets,
         "sourcing": sourcing,
@@ -368,19 +518,29 @@ def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
         "chapters": chapters,
         "buyers": buyers,
         "suppliers": suppliers,
-        "lanes": lanes,
+        "lanes": lanes_all(conn, eid),
         "peers": peers,
         "gaps": gaps,
         "counts": {
             "markets": len(markets),
+            "markets_all": len(all_markets),
             "chapters": len(chapters),
             "buyers": len(buyers),
             "suppliers": len(suppliers),
             "sourcing": len(sourcing),
             "peer_gaps": len(peer_gaps),
-            "lanes": len(lanes),
+            "lanes": len(lanes_all(conn, eid)),
         },
     }
+
+
+def _market_months(conn: sqlite3.Connection, eid: str, market: str) -> int:
+    row = conn.execute(
+        f"""SELECT COUNT(DISTINCT t.month) AS n FROM trade_records t
+            WHERE t.entity_id = ? AND t.partner_country = ? AND {VALID_SQL} AND {EXPORT_SQL}""",
+        (eid, market),
+    ).fetchone()
+    return int(row["n"] or 0)
 
 
 def market_chapter_matrix(conn: sqlite3.Connection, country: str, limit: int = 8) -> dict:
@@ -409,7 +569,7 @@ def market_chapter_matrix(conn: sqlite3.Connection, country: str, limit: int = 8
                 "usd": round(float(r["export_usd"] or 0), 2),
                 "entities": int(r["entities"]),
             }
-    in_view = {}
+    in_view: dict[str, float] = {}
     for (mkt, _ch), cell in cells.items():
         in_view[mkt] = in_view.get(mkt, 0.0) + cell["usd"]
     return {

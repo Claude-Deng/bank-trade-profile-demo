@@ -5,7 +5,7 @@ returns plain dicts. No SQL is built from user input except through bound
 parameters; ordering is picked from a fixed whitelist.
 """
 
-from gti import config, geo
+from gti import config, geo, relations
 
 SORTS = {
     "name": "e.legal_name COLLATE NOCASE ASC",
@@ -694,95 +694,41 @@ def _network_edges(partners, suppliers, buyers):
 def network(conn, entity_uid, limit=40):
     """Observed trade relationships: partner countries, named buyers, named suppliers.
 
-    A country node is a national aggregate; a buyer or supplier node exists only when
-    a specific counterparty is named in the records. Unnamed import flow is therefore
-    kept in the country aggregate and never turned into a mesh node.
+    This is a projection of ``gti.relations`` so the graph, the company page and
+    the opportunity engine cannot disagree about a number. A country node is a
+    national aggregate; a buyer or supplier node exists only when a specific
+    counterparty is named in the records.
     """
     ent = conn.execute("SELECT * FROM entities WHERE uid = ?", (entity_uid,)).fetchone()
     if ent is None:
         return None
+    eid = ent["entity_id"]
 
     partners = []
-    for row in conn.execute("""
-            SELECT partner_country AS code,
-                   SUM(CASE WHEN lower(direction) IN ('e','export') THEN amount_usd ELSE 0 END) AS export_usd,
-                   SUM(CASE WHEN lower(direction) IN ('i','import') THEN amount_usd ELSE 0 END) AS import_usd,
-                   SUM(amount_usd) AS usd, COUNT(*) AS records,
-                   MIN(month) AS first, MAX(month) AS last
-            FROM trade_records
-            WHERE entity_id = ? AND transit_flag = 0 AND amount_usd > 0 AND partner_country <> ''
-            GROUP BY partner_country ORDER BY usd DESC LIMIT ?""",
-                       (ent["entity_id"], limit)):
-        lab = _label(conn, "countries", "code", row["code"])
-        partners.append({"code": row["code"], "label": lab["label"], "label_en": lab["label_en"],
-                         "label_vi": lab["label_vi"],
-                         "usd": round(row["usd"], 2), "export_usd": round(row["export_usd"], 2),
-                         "import_usd": round(row["import_usd"], 2), "records": row["records"],
-                         "first": row["first"], "last": row["last"],
-                         "direction": ("both" if row["export_usd"] and row["import_usd"]
-                                       else ("export" if row["export_usd"] else "import"))})
+    for m in relations.markets_all(conn, eid, limit=limit):
+        partners.append({
+            "code": m["code"], "label": m["label"],
+            "label_en": m["label_en"], "label_vi": m["label_vi"],
+            "usd": m["usd"], "export_usd": m["export_usd"], "import_usd": m["import_usd"],
+            "records": m["records"], "first": m["first_month"], "last": m["last_month"],
+            "direction": m["direction"],
+        })
 
-    suppliers = []
-    for row in conn.execute("""
-            SELECT t.partner_entity_uid AS uid, t.partner_country AS code,
-                   SUM(t.amount_usd) AS usd, COUNT(*) AS records,
-                   MIN(t.month) AS first, MAX(t.month) AS last
-            FROM trade_records t
-            WHERE t.entity_id = ? AND t.transit_flag = 0 AND t.amount_usd > 0
-              AND lower(t.direction) IN ('i','import')
-              AND t.partner_entity_uid IS NOT NULL AND t.partner_entity_uid <> ''
-            GROUP BY t.partner_entity_uid, t.partner_country
-            ORDER BY usd DESC LIMIT ?""", (ent["entity_id"], limit)):
-        lab = _label(conn, "countries", "code", row["code"])
-        e = conn.execute("SELECT legal_name, english_name, native_name FROM entities WHERE uid = ?",
-                         (row["uid"],)).fetchone()
-        name = (e["english_name"] or e["legal_name"] or e["native_name"]) if e else None
-        if not name:
-            continue
-        suppliers.append({"uid": row["uid"], "name": name, "code": row["code"],
-                          "country_name": lab["label"], "country_name_en": lab["label_en"],
-                          "label": name, "label_en": name, "label_vi": name,
-                          "usd": round(row["usd"], 2), "records": row["records"],
-                          "first": row["first"], "last": row["last"],
-                          "direction": "import", "evidence": "customs_import", "aggregate": False})
+    suppliers = relations.named_suppliers(conn, eid, limit=limit)
+    buyers = relations.named_buyers(conn, eid, limit=limit)
+    totals = relations.trade_totals(conn, eid)
 
-    buyers = []
-    for row in conn.execute("""
-            SELECT b.buyer_id, b.name, b.city, b.state, b.country, b.country_code,
-                   SUM(r.amount_usd) AS usd, COUNT(*) AS bls,
-                   MIN(r.declaration_date) AS first, MAX(r.declaration_date) AS last
-            FROM bl_records r JOIN buyers b ON b.buyer_id = r.importer_id
-            WHERE r.entity_id = ?
-            GROUP BY b.buyer_id ORDER BY usd DESC LIMIT ?""",
-                       (ent["entity_id"], limit)):
-        lab = _label(conn, "countries", "code", row["country_code"])
-        buyers.append({"buyer_id": row["buyer_id"], "name": row["name"], "city": row["city"],
-                       "state": row["state"], "country": row["country"],
-                       "country_code": row["country_code"],
-                       "country_name": lab["label"], "country_name_en": lab["label_en"],
-                       "usd": round(row["usd"] or 0, 2), "bls": row["bls"],
-                       "first": (row["first"] or "")[:7], "last": (row["last"] or "")[:7],
-                       "direction": "export", "evidence": "bill_of_lading", "aggregate": False})
-
-    agg = conn.execute(
-        """
-        SELECT COALESCE(SUM(CASE WHEN lower(direction) IN ('e','export') THEN amount_usd ELSE 0 END), 0) AS export_usd,
-               COALESCE(SUM(CASE WHEN lower(direction) IN ('i','import') THEN amount_usd ELSE 0 END), 0) AS import_usd,
-               COUNT(DISTINCT month) AS months,
-               MIN(month) AS first_month, MAX(month) AS last_month
-          FROM trade_records WHERE entity_id = ?
-        """, (ent["entity_id"],)).fetchone()
     edges = _network_edges(partners, suppliers, buyers)
     return {
         "center": {"uid": ent["uid"], "name": ent["legal_name"] or ent["name"],
                    "english_name": ent["english_name"], "country_code": ent["country_code"],
                    "province": ent["province"], "industry": ent["industry"],
                    "data_status": ent["data_status"],
-                   "total_usd": round(float(agg["export_usd"]) + float(agg["import_usd"]), 2),
-                   "export_usd": round(float(agg["export_usd"]), 2),
-                   "import_usd": round(float(agg["import_usd"]), 2),
-                   "months": int(agg["months"] or 0),
-                   "first_month": agg["first_month"], "last_month": agg["last_month"]},
+                   "total_usd": totals["total_usd"],
+                   "export_usd": totals["export_usd"],
+                   "import_usd": totals["import_usd"],
+                   "months": totals["months"],
+                   "first_month": totals["first_month"], "last_month": totals["last_month"]},
         "partners": partners, "suppliers": suppliers, "buyers": buyers,
         "edges": edges,
         "summary": {"countries": len(partners), "suppliers": len(suppliers),
