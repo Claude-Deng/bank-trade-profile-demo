@@ -354,8 +354,9 @@ def _title_fix(conn):
         d = conn.execute("SELECT abstract_zh, design_desc_zh, goods_zh, software_version, claim_1_zh FROM ip_detail WHERE ip_id=?", (r["ip_id"],)).fetchone()
         if not d:
             continue
-        ent = conn.execute("SELECT industry FROM entities WHERE entity_id=?", (r["entity_id"],)).fetchone()
+        ent = conn.execute("SELECT industry, entity_name FROM entities WHERE entity_id=?", (r["entity_id"],)).fetchone()
         ind = (ent["industry"] if ent else "") or ""
+        ent_name = (ent["entity_name"] if ent else "") or ""
         kind = TYPE_ZH.get(r["ip_type"], r["ip_type"])
         base = (d["abstract_zh"] or d["design_desc_zh"] or d["goods_zh"] or d["software_version"] or "")
         pat = r"^(本发明公开了一种|本发明公开了|外观设计|发明专利|实用新型|商标注册|软件著作权|软件|商标)+"
@@ -367,6 +368,10 @@ def _title_fix(conn):
                 t = re.sub(pat, "", t).strip()
             t = re.sub(r"(\s*·\s*(外观设计|发明专利|实用新型|商标|软件著作权))+$", "", t)
             return re.sub(r"\s+", " ", t).strip()
+        clean_title = ((ent_name or ind or "企业")[:20] + " · " + kind)
+        if r["title"] != clean_title:
+            conn.execute("UPDATE ip_assets SET title=? WHERE ip_id=?", (clean_title, r["ip_id"]))
+            n += 1
         if not clean(d["abstract_zh"]) and r["ip_type"] not in ("trademark",):
             conn.execute("UPDATE ip_detail SET abstract_zh=? WHERE ip_id=?",
                          ("%s相关技术方案（模拟生成）。" % kind, r["ip_id"]))
@@ -563,8 +568,9 @@ def _title_fix(conn):
         d = conn.execute("SELECT abstract_zh, design_desc_zh, goods_zh, software_version, claim_1_zh FROM ip_detail WHERE ip_id=?", (r["ip_id"],)).fetchone()
         if not d:
             continue
-        ent = conn.execute("SELECT industry FROM entities WHERE entity_id=?", (r["entity_id"],)).fetchone()
+        ent = conn.execute("SELECT industry, entity_name FROM entities WHERE entity_id=?", (r["entity_id"],)).fetchone()
         ind = (ent["industry"] if ent else "") or ""
+        ent_name = (ent["entity_name"] if ent else "") or ""
         kind = TYPE_ZH.get(r["ip_type"], r["ip_type"])
         base = (d["abstract_zh"] or d["design_desc_zh"] or d["goods_zh"] or d["software_version"] or "")
         head = base.split("用于")[0].replace("「", "").replace("」", "").strip()
@@ -580,6 +586,21 @@ def _title_fix(conn):
         n += 1
     return {"titles": n}
 
+
+
+def _final_titles(conn):
+    """Authoritative, rebuild-safe titles: entity name + type label."""
+    conn.execute("""
+        UPDATE ip_assets SET title = COALESCE((
+            SELECT substr(e.entity_name, 1, 20) FROM entities e WHERE e.entity_id = ip_assets.entity_id
+        ), '企业') || ' · ' || CASE ip_type
+            WHEN 'patent' THEN '发明专利'
+            WHEN 'trademark' THEN '商标'
+            WHEN 'software' THEN '软件著作权'
+            WHEN 'design' THEN '外观设计'
+            ELSE ip_type END
+    """)
+    return conn.total_changes
 
 def build(conn: sqlite3.Connection) -> dict:
     return {

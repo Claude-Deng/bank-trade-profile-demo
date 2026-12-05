@@ -181,8 +181,9 @@
       ["折合美元", fmt(r.capital_usd)], ["实缴比例", pct((r.paid_in_ratio || 0) * 100)],
       ["状态", regStatus(r.status)], ["注册地址", r.address],
     ]);
-    const changes = (reg.changes || []).map((c) =>
-      `<div class="ev-row"><div class="ev-date">${esc(c.change_date)}</div><div></div><div class="ev-type">${esc(T("ev.type." + c.field, {}) || c.field)}</div><div class="ev-amt">${esc(c.old_value || "—")}</div><div class="ev-status">${esc(c.new_value || "")}</div></div>`).join("")
+    window.__regChanges = reg.changes || [];
+    const changes = (reg.changes || []).map((c, ci) =>
+      `<div class="ev-row ev-click" data-kind="chg" data-i="${ci}"><div class="ev-date">${esc(c.change_date)}</div><div></div><div class="ev-type">${esc(T("ev.type." + c.field, {}) || c.field)}</div><div class="ev-amt">${esc(c.old_value || "—")}</div><div class="ev-status">${esc(c.new_value || "")}</div></div>`).join("")
       || `<div class="empty">—</div>`;
     const rows = (shs.items || []).map((s) =>
       `<tr data-kind="sh" data-id="${esc(s.id)}"><td><span class="badge">${s.holder_type === "person" || s.holder_type === "P" ? T("sh.type.person") : T("sh.type.entity")}</span> ${esc(s.holder_name)}</td>
@@ -373,6 +374,7 @@ function ipPane(ip) {
 
   function riskPane(ev, lc, pen, intel) {
     const items = ev.items || [];
+    window.__events = items;
     const cats = [["all", T("ev.all")], ["judicial", T("ev.cat.judicial")], ["admin", T("ev.cat.admin")], ["change", T("ev.cat.change")], ["tender", T("ev.cat.tender")], ["operation", T("ev.cat.operation")]];
     const counts = ev.counts || {};
     const chips = cats.map(([k, label]) => `<span class="chip${k === "all" ? " on" : ""}" data-cat="${k}">${esc(label)} ${k === "all" ? (ev.total || 0) : (counts[k] || 0)}</span>`).join("");
@@ -390,7 +392,7 @@ function ipPane(ip) {
       <div style="padding:12px 18px 18px"><div class="chips">${chips}</div><div id="ev-list">${rows || `<div class="empty">${esc(T("ev.none"))}</div>`}</div></div></div>
       <div class="card"><div class="card-head"><div><h3>${esc(T("ev.evidence.title"))}</h3><div class="sub">${esc(T("ev.evidence.sub"))}</div></div></div>
         <div class="table-wrap"><table><thead><tr><th>${esc(T("ev.evidence.no"))}</th><th>${esc(T("ev.evidence.authority"))}</th><th>${esc(T("ev.evidence.type"))}</th><th>${esc(T("ev.evidence.conf"))}</th></tr></thead><tbody>
-        ${items.slice(0, 6).map((x) => { const evi = x.evidence || {}; return `<tr><td class="mono">${esc(evi.no || "—")}</td><td>${esc(evi.authority || "—")}</td><td>${esc(T("ev.etype." + (evi.type || ""), {}) || (evi.type || "—"))}</td><td>${esc(T("ev.econf." + (evi.confidence || ""), {}) || (evi.confidence || "—"))}</td></tr>`; }).join("") || `<tr><td colspan="4" class="mute">${esc(T("ev.none"))}</td></tr>`}
+        ${items.slice(0, 6).map((x, ei) => { const evi = x.evidence || {}; return `<tr class="ev-click" data-kind="ev" data-i="${ei}"><td class="mono">${esc(evi.no || "—")}</td><td>${esc(evi.authority || "—")}</td><td>${esc(T("ev.etype." + (evi.type || ""), {}) || (evi.type || "—"))}</td><td>${esc(T("ev.econf." + (evi.confidence || ""), {}) || (evi.confidence || "—"))}</td></tr>`; }).join("") || `<tr><td colspan="4" class="mute">${esc(T("ev.none"))}</td></tr>`}
         </tbody></table></div></div>
       ${sigPane(intel)}
       ${lcPane(lc)}
@@ -532,11 +534,22 @@ function ipPane(ip) {
 
     // row → drawer
     view.addEventListener("click", (evt) => {
-      const tr = evt.target.closest("tr[data-kind]");
+      const tr = evt.target.closest("[data-kind]");
       if (!tr) return;
       const kind = tr.dataset.kind, id = tr.dataset.id;
       if (kind === "person") { location.hash = "#/person/" + id; return; }
       if (kind === "entity") { location.hash = "#/entity/" + id; return; }
+      if (kind === "chg") {
+        const ci = Number(tr.dataset.i), c = ((window.__regChanges || [])[ci]) || {};
+        drawer(T("reg.change"), kv([["Date", c.change_date], ["Field", T("ev.type." + c.field, {}) || c.field], ["Before", c.old_value || "—"], ["After", c.new_value || "—"], ["Source", c.provenance || "synthetic_created"]]), { type: "change" });
+        return;
+      }
+      if (kind === "ev") {
+        const ei = Number(tr.dataset.i), x = ((window.__events || [])[ei]) || {};
+        const v = x.evidence || {};
+        drawer(x.title_zh || x.title_en || T("risk.title"), kv([["Date", x.event_date], ["Severity", sevLabel(x.severity)], ["Status", T("ev.status." + (x.status || ""), {}) || (x.status || "")], ["Amount", x.amount_usd ? fmt(x.amount_usd) : "—"], ["Evidence", v.no || "—"], ["Authority", v.authority || "—"], ["Type", T("ev.etype." + (v.type || ""), {}) || (v.type || "—")]]), { type: "event" });
+        return;
+      }
       if (kind === "sh" && shs) {
         const s = (shs.items || []).find((x) => x.id === id);
         if (s) drawer(s.holder_name, kv([["Type", s.holder_type], ["Share", pct(s.share_pct)], ["Capital", fmt(s.capital_usd)], ["Since", s.since], ["Until", s.until || "—"]]), { type: "shareholder", href: s.profile_url, hrefLabel: "Open" });

@@ -2,6 +2,10 @@
 window.GTIViewer = {
   render: async function (host, uid, ctx) {
     const { T, esc, money, pct, num, get, label, state, Charts } = ctx;
+  host.addEventListener("click", (e) => {
+    const tr = e.target.closest(".opp-row");
+    if (tr && tr.dataset.uid) location.hash = "#/opportunities/" + tr.dataset.uid;
+  }, { once: false });
   host.innerHTML = `<div class="card"><div class="empty">${esc(T("common.loading"))}</div></div>`;
   let peers, ws, opp, adv;
   try {
@@ -14,11 +18,19 @@ window.GTIViewer = {
     ]);
     peers = out[0]; ws = out[1]; opp = out[2]; adv = out[3]; window.__intel = out[4];
   } catch (err) {
-    host.innerHTML = `<div class="card"><div class="empty">${esc(T("mi.error"))}</div></div>`;
+    host.addEventListener("click", (e) => {
+    const tr = e.target.closest(".opp-row");
+    if (tr && tr.dataset.uid) location.hash = "#/opportunities/" + tr.dataset.uid;
+  }, { once: false });
+  host.innerHTML = `<div class="card"><div class="empty">${esc(T("mi.error"))}</div></div>`;
     return;
   }
   if (!(peers.products || []).length) {
-    host.innerHTML = `<div class="card"><div class="card-head"><div><h3>${esc(T("mi.title"))}</h3></div></div>
+    host.addEventListener("click", (e) => {
+    const tr = e.target.closest(".opp-row");
+    if (tr && tr.dataset.uid) location.hash = "#/opportunities/" + tr.dataset.uid;
+  }, { once: false });
+  host.innerHTML = `<div class="card"><div class="card-head"><div><h3>${esc(T("mi.title"))}</h3></div></div>
       <div class="empty">${esc(T("mi.no_trade"))}</div></div>`;
     return;
   }
@@ -44,7 +56,7 @@ window.GTIViewer = {
     _seenOpp.add(k);
     return true;
   });
-  const oppRows = _uniqOpp.slice(0, 5).map((o) => `<tr>
+  const oppRows = _uniqOpp.slice(0, 5).map((o) => `<tr class="opp-row" data-uid="${esc(uid)}" title="${esc(T("opp.open"))}" style="cursor:pointer">
       <td>${esc(T("opp6.type." + o.opportunity_type))}</td>
       <td>${esc(o.target_market || "—")}</td>
       <td class="num">${esc(o.opportunity_score)}</td>
@@ -66,6 +78,10 @@ window.GTIViewer = {
       <div class="lay-h">${esc(sec.key ? T("adv.sec." + sec.key) : sec.title)}</div>
       <ul>${sec.lines.map((l) => `<li>${esc(l.indexOf(".") > 0 && l.indexOf(" ") < 0 ? T(l) : l)}</li>`).join("")}</ul>
     </div>`).join("");
+  host.addEventListener("click", (e) => {
+    const tr = e.target.closest(".opp-row");
+    if (tr && tr.dataset.uid) location.hash = "#/opportunities/" + tr.dataset.uid;
+  }, { once: false });
   host.innerHTML = `
     ${buyerRows ? `<div class="card">
       <div class="card-head"><div><h3>${esc(T("mi.buyers.title"))}</h3>

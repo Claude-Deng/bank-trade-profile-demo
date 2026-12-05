@@ -140,3 +140,65 @@ def test_ip_titles_are_clean():
         "OR title LIKE '%本发明公开了一种本发明%'"
     ).fetchone()[0]
     assert bad == 0
+
+def test_every_ip_row_has_visible_detail():
+    c = conn()
+    ids = [r[0] for r in c.execute("SELECT ip_id FROM ip_assets")]
+    assert ids, "no ip rows"
+    for ip_id in ids:
+        d = c.execute("SELECT abstract_zh, design_desc_zh, goods_zh FROM ip_detail WHERE ip_id=?", (ip_id,)).fetchone()
+        assert d is not None, ip_id
+        assert (d["abstract_zh"] or "").strip() or (d["design_desc_zh"] or "").strip() or (d["goods_zh"] or "").strip(), ip_id
+
+
+def test_every_case_row_has_facts_and_judgment():
+    c = conn()
+    for (case_id,) in c.execute("SELECT case_id FROM legal_cases"):
+        d = c.execute("SELECT facts_zh, judgment_zh FROM legal_case_detail WHERE case_id=?", (case_id,)).fetchone()
+        assert d is not None, case_id
+        assert (d["facts_zh"] or "").strip(), case_id
+        assert (d["judgment_zh"] or "").strip(), case_id
+
+
+def test_every_penalty_row_has_legal_basis():
+    c = conn()
+    for (pid,) in c.execute("SELECT penalty_id FROM penalties"):
+        d = c.execute("SELECT legal_basis_zh, rectification_zh FROM penalty_detail WHERE penalty_id=?", (pid,)).fetchone()
+        assert d is not None, pid
+        assert (d["legal_basis_zh"] or "").strip(), pid
+        assert (d["rectification_zh"] or "").strip(), pid
+
+
+def test_every_license_row_has_scope():
+    c = conn()
+    for (lid,) in c.execute("SELECT license_id FROM licenses"):
+        d = c.execute("SELECT scope_detail_zh, conditions_zh FROM license_detail WHERE license_id=?", (lid,)).fetchone()
+        assert d is not None, lid
+        assert (d["scope_detail_zh"] or "").strip(), lid
+        assert (d["conditions_zh"] or "").strip(), lid
+
+
+def test_every_person_has_summary_and_education():
+    c = conn()
+    for (uid,) in c.execute("SELECT person_uid FROM persons"):
+        d = c.execute("SELECT summary_zh, education_zh FROM person_profile_ext WHERE person_uid=?", (uid,)).fetchone()
+        assert d is not None, uid
+        assert (d["summary_zh"] or "").strip(), uid
+        assert (d["education_zh"] or "").strip(), uid
+
+
+def test_every_company_has_intro_and_milestones():
+    c = conn()
+    for (eid,) in c.execute("SELECT entity_id FROM entities WHERE entity_type='company'"):
+        d = c.execute("SELECT intro_zh, milestones FROM entity_profile_ext WHERE entity_id=?", (eid,)).fetchone()
+        assert d is not None, eid
+        assert (d["intro_zh"] or "").strip(), eid
+        assert (d["milestones"] or "").strip(), eid
+
+
+def test_all_visible_rows_are_clickable():
+    src = open("web/v2/profile.js", encoding="utf-8").read()
+    for kind in ("sh", "person", "entity", "lic", "case", "pen", "ip", "chg", "ev"):
+        assert 'data-kind="%s"' % kind in src, kind
+    assert "location.hash = \"#/person/\"" in src
+    assert "location.hash = \"#/entity/\"" in src
