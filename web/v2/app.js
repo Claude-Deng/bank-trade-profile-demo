@@ -53,6 +53,7 @@
     network: '<path d="M12 3a3 3 0 1 1-2.6 4.5L6.8 9.2a3 3 0 1 1 0 5.6l2.6 1.7A3 3 0 1 1 12 18a3 3 0 0 1 2.6-1.5l2.6-1.7a3 3 0 1 1 0-5.6l-2.6-1.7A3 3 0 0 1 12 3z"/>',
     report: '<path d="M5 3h9l5 5v13H5V3zm8 1.5V9h4.5L13 4.5zM7 12h10v1.6H7V12zm0 3.4h10V17H7v-1.6z"/>',
     coverage: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2c1.9 0 3.6.7 4.9 1.8L9 13.7V7.1A7.9 7.9 0 0 1 12 4zm-8 8c0-1.6.5-3.1 1.3-4.4l7.4 7.4H6.4A7.9 7.9 0 0 1 4 12zm3.1 5.2 3.9-3.9v6.4a7.9 7.9 0 0 1-3.9-2.5z"/>',
+    opportunities: '<path d="M11 3a8 8 0 1 0 4.9 14.3l4.4 4.4 1.4-1.4-4.4-4.4A8 8 0 0 0 11 3zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm0 2.6v4.8l3.4 2 1-1.6-2.6-1.5V7.6H11z"/>',
   };
 
   function renderNav(active) {
@@ -501,7 +502,7 @@
             <h1>${esc(title)}</h1>
             ${subtitle ? `<div class="en">${esc(subtitle)}</div>` : ""}
             <div class="meta">
-              <span>${esc(e.country_code)} · ${esc(e.province || "")}${e.city ? " · " + esc(e.city) : ""}</span>
+              <span>${esc(e.country_code)}${e.province || e.city ? " · " + esc(e.province && e.city && e.province !== e.city ? `${e.province} · ${e.city}` : (e.city || e.province)) : ""}</span>
               ${e.industry ? `<span>${esc(e.industry)}</span>` : ""}
               ${e.established_year ? `<span>${esc(T("company.established"))} ${esc(e.established_year)}</span>` : ""}
               ${idn.identifier_value ? `<span class="mono">${esc(idn.identifier_type)} ${esc(idn.identifier_value)}</span>` : ""}
@@ -975,7 +976,8 @@
           <th class="num">${esc(T("cov.table.bl"))}</th><th>${esc(T("cov.table.period"))}</th>
         </tr></thead><tbody>
           ${rows.map((c) => `<tr>
-            <td class="name">${esc(label(c) || c.code)} <span class="sub">${esc(c.code)}</span></td>
+            <td class="name">${esc(c.country_name || c.country || c.country_code)}
+              <span class="sub">${esc([c.country_code, c.enabled ? "" : T("cov.configured")].filter(Boolean).join(" · "))}</span></td>
             <td><span class="badge ${c.enabled ? (c.trade_records ? "ok" : "warn") : "mut"} dot">
               ${esc(c.enabled ? (c.trade_records ? T("cov.covered") : T("cov.empty")) : T("cov.configured"))}</span></td>
             <td class="num">${esc(num(c.entities))}</td>
@@ -988,7 +990,7 @@
       <div class="grid g2">
         <div class="card">
           <div class="card-head"><div><h3>${esc(T("cov.identity"))}</h3>
-            <div class="sub">${esc(T("report.f.identity"))}</div></div></div>
+            <div class="sub">${esc(T("cov.identity.sub"))}</div></div></div>
           <div id="tiers" class="bars"></div>
         </div>
         <div class="card">
@@ -997,7 +999,7 @@
           <table><tbody>
             ${rows.flatMap((c) => (c.sources || []).map((s) => `<tr>
               <td><div class="name">${esc(s.source_name || s.source_id)}</div>
-                <div class="sub">${esc(c.code)} · ${esc(s.source_type || "")}</div></td>
+                <div class="sub">${esc(c.country_name || c.country_code)} · ${esc(s.source_type || "")}</div></td>
               <td class="num"><span class="badge warn dot">${esc(T("data." + (s.trust_level || s.is_synthetic ? "synthetic" : "source_verified")))}</span></td>
             </tr>`)).join("") || `<tr><td class="sub">—</td></tr>`}
           </tbody></table>
@@ -1006,7 +1008,7 @@
 
     const tiers = d.tiers || {};
     const rowsT = Object.keys(tiers).map((k) => ({ label: T("tier." + k) || k, value: tiers[k] }));
-    Charts.bars($("#tiers"), rowsT.map((x) => ({ label: x.label, value: x.value })), { percent: false });
+    Charts.bars($("#tiers"), rowsT.map((x) => ({ label: x.label, value: x.value })), { count: true });
     $("#cov-ref").addEventListener("click", () => renderCoverage(view));
   }
 

@@ -174,11 +174,11 @@
         g.appendChild(el("circle", { cx: n.x, cy: n.y, r }));
       }
       if (n.kind === "center") {
-        const t = el("text", { x: n.x, y: n.y + 34 + 22, "text-anchor": "middle",
+        const t = el("text", { x: n.x, y: n.y + 34 + 52, "text-anchor": "middle",
           style: "font-size:12.5px;font-weight:700;fill:#0d1b2a" });
         t.textContent = trim(n.data.name || "", 26);
         g.appendChild(t);
-        const sub = el("text", { x: n.x, y: n.y + 34 + 40, "text-anchor": "middle",
+        const sub = el("text", { x: n.x, y: n.y + 34 + 68, "text-anchor": "middle",
           style: "font-size:10.5px;fill:#8fa2b6" });
         sub.textContent = (n.data.total_usd || 0) > 0 ? money(n.data.total_usd) : "—";
         g.appendChild(sub);

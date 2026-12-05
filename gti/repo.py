@@ -46,7 +46,8 @@ def coverage(conn, country_code=None):
                     COUNT(DISTINCT t.entity_id) AS with_trade,
                     MIN(t.month) AS first_month, MAX(t.month) AS last_month
              FROM entities e LEFT JOIN trade_records t ON t.entity_id = e.entity_id
-             WHERE e.uid IS NOT NULL %s
+             WHERE e.uid IS NOT NULL
+               AND COALESCE(e.entity_type,'') <> 'counterparty' %s
              GROUP BY e.country_code ORDER BY e.country_code"""
     params = []
     if country_code:

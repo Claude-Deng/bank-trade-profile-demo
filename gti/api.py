@@ -94,7 +94,7 @@ def v1_coverage(country: str | None = None):
                        "company_identifier_types": []}
             statuses = {r["data_status"] or "unknown": r["n"] for r in conn.execute(
                 "SELECT data_status, COUNT(*) AS n FROM entities WHERE country_code = ? "
-                "GROUP BY data_status", (code,))}
+                "AND COALESCE(entity_type,'') <> 'counterparty' GROUP BY data_status", (code,))}
             records = conn.execute(
                 "SELECT COUNT(*) AS n, MIN(month) AS first_month, MAX(month) AS last_month "
                 "FROM trade_records t JOIN entities e ON e.entity_id = t.entity_id "
@@ -112,6 +112,7 @@ def v1_coverage(country: str | None = None):
             items.append({
                 **row,
                 "country": cfg["country_name"],
+                "country_name": cfg["country_name"],
                 "enabled": bool(cfg.get("enabled")),
                 "data_status": statuses,
                 "trade_records": records["n"],
@@ -122,6 +123,19 @@ def v1_coverage(country: str | None = None):
                 "note": ("enabled only means the pipeline is configured; data_status says "
                          "whether the rows are synthetic, imported or verified"),
             })
+        seen = {i["country_code"] for i in items}
+        for cfg in config.enabled_countries().values():
+            code = cfg["country_code"]
+            if code in seen:
+                continue
+            items.append({
+                "country_code": code, "country_name": cfg["country_name"],
+                "country": cfg["country_name"], "entities": 0, "with_trade": 0,
+                "first_month": None, "last_month": None, "enabled": True,
+                "data_status": {}, "trade_records": 0, "bl_records": 0,
+                "sources": [], "note": "enabled but no records yet",
+            })
+        items.sort(key=lambda i: (not i["enabled"], -(i.get("trade_records") or 0), i["country_code"]))
         return {"items": items,
                 "tiers": {t: conn.execute(
                     "SELECT COUNT(*) FROM entities WHERE identity_status = ?", (t,)).fetchone()[0]

@@ -85,6 +85,8 @@
   }
 
   /** Horizontal bars with label + value + share. */
+  const nfmt = (v) => Number(v || 0).toLocaleString("en-US");
+
   function bars(host, rows, opts = {}) {
     host.innerHTML = "";
     if (!rows || !rows.length) { host.innerHTML = '<div class="chart-empty">—</div>'; return; }
@@ -94,7 +96,7 @@
       row.className = "bar-row";
       row.innerHTML = `<span class="bar-label" title="${r.label}">${r.label}</span>
         <span class="bar-track"><i style="width:${Math.max(2, (100 * (r.value || 0)) / max)}%"></i></span>
-        <span class="bar-val">${opts.percent ? pct(r.value) : money(r.value)}</span>`;
+        <span class="bar-val">${opts.count ? nfmt(r.value) : (opts.percent ? pct(r.value) : money(r.value))}</span>`;
       host.appendChild(row);
     });
   }
