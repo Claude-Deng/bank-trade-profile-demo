@@ -135,7 +135,7 @@ def _peer_markets(conn, industry: str, exclude_eid: str, months: int = 18):
           AND t.month >= ?
         GROUP BY t.partner_country
         ORDER BY value DESC
-    """, (industry, PEER_INDUSTRY.get(industry, industry), exclude_eid,
+    """, (exclude_eid, industry, PEER_INDUSTRY.get(industry, industry),
           _shift(_latest_month(conn), -(months - 1))))
 
 

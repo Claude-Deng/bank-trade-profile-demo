@@ -33,6 +33,22 @@ def get(path):
     return r.status_code, (r.json() if r.headers.get("content-type", "").startswith("application/json") else r.text)
 
 
+def shift(month, n):
+    y, m = int(month[:4]), int(month[5:7])
+    idx = y * 12 + (m - 1) + n
+    return "%04d-%02d" % (idx // 12, idx % 12 + 1)
+
+
+def export_markets(con, entity_id):
+    rows = con.execute(
+        """SELECT DISTINCT partner_country FROM trade_records
+           WHERE entity_id=? AND lower(direction) IN ('e','export')
+             AND transit_flag=0 AND amount_usd>0 AND partner_country<>''""",
+        (entity_id,),
+    ).fetchall()
+    return {r[0] for r in rows}
+
+
 def main():
     status, d = get("/v1/entities/vn-core-01/opportunities")
     check("CORE01 responds 200", status == 200, status)
@@ -74,6 +90,48 @@ def main():
     if sup:
         share = [e for e in sup[0]["evidence"] if e[0] == "ev.supplier_share"][0][1].get("share")
         check("CORE07 main supplier is ~61%", 55 <= share <= 66, share)
+
+
+    # ---------------------------------------------------------- market whitespace
+    latest = con.execute("SELECT MAX(month) AS m FROM trade_records WHERE transit_flag=0").fetchone()["m"]
+    ws = [o for o in d["opportunities"] if o["code"] == "market_whitespace"]
+    check("CORE01 has a whitespace opportunity", len(ws) == 1, [o["code"] for o in d["opportunities"]])
+    if ws:
+        w = ws[0]
+        own = export_markets(con, "CORE01")
+        check("whitespace market is not one the company already exports to", w["market"] not in own,
+              (w["market"], sorted(own)[:5]))
+        peers_ev = [e for e in w["evidence"] if e[0] == "ev.whitespace_peers"][0][1]
+        check("whitespace peers are at least four", peers_ev["peers"] >= 4, peers_ev)
+        check("whitespace peer value clears the floor", peers_ev["value"] >= 1_500_000, peers_ev)
+        check("whitespace carries company-absent evidence",
+              any(e[0] == "ev.company_absent" for e in w["evidence"]))
+        check("whitespace carries peer-market alternatives",
+              any(e[0] == "ev.alt_markets" for e in w["evidence"]))
+
+        # the peer aggregate must match a direct database recomputation
+        expected = con.execute(
+            """SELECT COALESCE(SUM(t.amount_usd),0) AS v FROM trade_records t
+               JOIN entities e ON e.entity_id = t.entity_id
+               WHERE e.country_code='VN' AND e.entity_id<>'CORE01'
+                 AND e.entity_id NOT LIKE 'CORE%'
+                 AND t.direction='export' AND t.transit_flag=0 AND t.amount_usd>0
+                 AND e.industry IN ('Điện tử','Điện tử')
+                 AND t.month >= ? AND t.partner_country = ?""",
+            (shift(latest, -17), w["market"]),
+        ).fetchone()["v"]
+        check("whitespace peer value equals the database aggregate",
+              abs(expected - peers_ev["value"]) < 1.0, (expected, peers_ev["value"]))
+
+    # no core company may be told to enter a market it is already in
+    bad = []
+    for uid in ["vn-core-0%d" % i for i in range(1, 9)]:
+        _, dd = get("/v1/entities/%s/opportunities" % uid)
+        own = export_markets(con, dd["entity"]["entity_id"])
+        for o in dd["opportunities"]:
+            if o["code"] == "market_whitespace" and o["market"] in own:
+                bad.append((uid, o["market"]))
+    check("no whitespace market is an existing export market of that company", not bad, bad)
 
     status, d8 = get("/v1/entities/vn-core-08/opportunities")
     check("CORE08 is flagged insufficient", d8["insufficient"] is True, d8.get("insufficient"))
