@@ -1265,8 +1265,9 @@ function relLabel(r) {
         get(`/entities/${uid}/market-whitespace`),
         get(`/entities/${uid}/opportunities-v2`),
         get(`/entities/${uid}/advisor?task=executive_brief`),
+        get(`/intelligence/${uid}?months=18`),
       ]);
-      peers = out[0]; ws = out[1]; opp = out[2]; adv = out[3];
+      peers = out[0]; ws = out[1]; opp = out[2]; adv = out[3]; window.__intel = out[4];
     } catch (err) {
       host.innerHTML = `<div class="card"><div class="empty">${esc(T("mi.error"))}</div></div>`;
       return;
@@ -1305,11 +1306,30 @@ function relLabel(r) {
         <td><span class="conf ${esc(o.confidence_band)}">${esc(o.confidence_band)}</span></td>
         <td class="num">${o.estimated_value ? esc(money(o.estimated_value)) : "—"}</td>
       </tr>`).join("");
+    const intel = window.__intel || {};
+    const buyerRows = (intel.markets || []).filter((m) => m.buyer_evidence).slice(0, 6).map((m) => {
+      const ev = m.buyer_evidence;
+      return `<tr>
+        <td><b>${esc(m.market)}</b></td>
+        <td><span class="tag ${ev.evidence_type === "observed_customer" ? "ok" : ev.evidence_type === "market_sample" ? "warn" : ""}">${esc(T("mi.evtype." + ev.evidence_type))}</span></td>
+        <td class="num">${esc(num(ev.observed_customers))}</td>
+        <td class="num">${esc(num(ev.market_sample_buyers))}</td>
+        <td class="num">${esc(num(ev.departed_customers))}</td>
+      </tr>`;
+    }).join("");
     const sections = (adv.sections || []).map((sec) => `<div class="layer">
         <div class="lay-h">${esc(sec.key ? T("adv.sec." + sec.key) : sec.title)}</div>
         <ul>${sec.lines.map((l) => `<li>${esc(l.indexOf(".") > 0 && l.indexOf(" ") < 0 ? T(l) : l)}</li>`).join("")}</ul>
       </div>`).join("");
     host.innerHTML = `
+      ${buyerRows ? `<div class="card">
+        <div class="card-head"><div><h3>${esc(T("mi.buyers.title"))}</h3>
+          <div class="sub">${esc(T("mi.buyers.sub"))}</div></div></div>
+        <div class="table-wrap"><table><thead><tr>
+          <th>${esc(T("mi.col.market"))}</th><th>${esc(T("mi.col.evidence"))}</th>
+          <th class="num">${esc(T("mi.col.observed"))}</th><th class="num">${esc(T("mi.col.sample"))}</th>
+          <th class="num">${esc(T("mi.col.departed"))}</th>
+        </tr></thead><tbody>${buyerRows}</tbody></table></div></div>` : ""}
       <div class="card">
         <div class="card-head"><div><h3>${esc(T("mi.title"))}</h3>
           <div class="sub">${esc(T("mi.sub"))}</div></div>

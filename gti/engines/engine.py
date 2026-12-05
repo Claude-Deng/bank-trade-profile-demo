@@ -188,6 +188,27 @@ def build(conn, uid: str, months: int = 18, country: Optional[str] = None) -> Op
         }
         for key, value in dims.items():
             row["_dim_" + key] = value
+        # A2 — buyer evidence must carry its type and its sample base.
+        existing_ids_row = {b["buyer_id"] for b in here_existing}
+        cutoff = windows.shift(window.end_month, -6)
+        departed = [b for b in here_existing
+                    if b.get("market") == row["market"]
+                    and b.get("last_month") and b["last_month"] <= cutoff]
+        sample_buyers = []
+        if row.get("_hs6"):
+            sample_buyers = buyers_mod.market_candidates(
+                conn, ent["entity_id"], [row["_hs6"]], [row["market"]],
+                window.start_month, window.end_month, existing_ids_row)
+        row["buyer_evidence"] = {
+            "observed_customers": len(existing_ids_row),
+            "market_sample_buyers": len({b["buyer_id"] for b in sample_buyers}),
+            "departed_customers": len(departed),
+            "evidence_type": "observed_customer" if existing_ids_row else (
+                "market_sample" if sample_buyers else "none"),
+            "sample_based": True,
+        }
+        row["_departed_customers"] = len(departed)
+        row["_buyer_evidence_type"] = row["buyer_evidence"]["evidence_type"]
         row["_dim_buyer"] = row["_dim_buyer"]
         market_rows.append(row)
 
