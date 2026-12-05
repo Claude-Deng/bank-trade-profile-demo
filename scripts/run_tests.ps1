@@ -23,6 +23,9 @@ $scriptSuites = @(
 $pytestSuites = @(
     "tests/test_unified_layer.py",
     "tests/test_provenance.py",
+    "tests/test_market_demand_5a.py",
+    "tests/test_buyer_evidence_5a2.py",
+    "tests/test_event_evidence_5a3.py",
     "tests/test_provenance_431.py",
     "tests/test_provenance_432.py",
     "tests/test_data_integrity_433.py",

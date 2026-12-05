@@ -89,3 +89,19 @@ powershell -File scripts/run_tests.ps1                  → 19 suites, all passe
   company page still renders the pre-5.0 intelligence cards).
 - `company_export_usd` is compared only as a subset invariant; a real
   “company share of market” still needs an explicit company-level series.
+
+## A2 — 买家证据两态（已实现并验证）
+
+**问题**：市场行只给出"买家数"，没有区分"观测到的客户"和"市场样本中的买家"，也没有静默客户。
+
+**改动**：`gti/engines/engine.py` 为每个市场行输出 `buyer_evidence{observed_customers, market_sample_buyers, departed_customers, evidence_type, sample_based}`；`buyers.market_candidates()` 明确返回 `market_buyer_candidate`；前端 `renderMarketIntel` 新增"买家证据"卡。
+
+**验证**：`tests/test_buyer_evidence_5a2.py` 6/6；CORE04 美国市场 9 个观测客户、3 个静默 6 个月以上、`buyer_replacement` 有证据链；候选买家与既有客户零重叠。
+
+## A3 — 事件证据（已实现并验证）
+
+**问题**：事件只有标题和时间，没有可引用记录；无法回答"这条从哪来"。
+
+**改动**：迁移 `0025_event_evidence` 给 `entity_events` 增加 `evidence_no / evidence_authority / evidence_type / evidence_confidence / evidence_url`，9,484 条全部补齐（`synthetic_record`），`corporate.events()` 返回 `evidence` 结构；风险页签新增"事件证据"表与行内编号提示。
+
+**验证**：`tests/test_event_evidence_5a3.py` 7/7（证据齐全、编号唯一、无 verified 冒充、CORE04 被告案件存在）；实测 CORE01 风险页 10 条事件 + 6 条证据行渲染正常。

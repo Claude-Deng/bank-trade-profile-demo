@@ -40,13 +40,36 @@ def events(conn, uid: str, category: Optional[str] = None, year: Optional[str] =
         params.append(str(year))
     clause = " AND ".join(where)
 
-    items = _rows(
-        conn,
-        "SELECT event_id, category, event_type, title_zh, title_en, severity, event_date, "
-        "amount_usd, status, detail, provenance FROM entity_events WHERE %s "
-        "ORDER BY event_date DESC, severity DESC LIMIT ?" % clause,
-        tuple(params + [limit]),
-    )
+    items = [
+        {
+            "event_id": r["event_id"],
+            "category": r["category"],
+            "event_type": r["event_type"],
+            "title_zh": r["title_zh"],
+            "title_en": r["title_en"],
+            "severity": r["severity"],
+            "event_date": r["event_date"],
+            "amount_usd": r["amount_usd"],
+            "status": r["status"],
+            "detail": r["detail"],
+            "provenance": r["provenance"],
+            "evidence": {
+                "no": r["evidence_no"],
+                "authority": r["evidence_authority"],
+                "type": r["evidence_type"],
+                "confidence": r["evidence_confidence"],
+                "url": r["evidence_url"],
+            },
+        }
+        for r in _rows(
+            conn,
+            "SELECT event_id, category, event_type, title_zh, title_en, severity, event_date, "
+            "amount_usd, status, detail, provenance, evidence_no, evidence_authority, "
+            "evidence_type, evidence_confidence, evidence_url FROM entity_events WHERE %s "
+            "ORDER BY event_date DESC, severity DESC LIMIT ?" % clause,
+            tuple(params + [limit]),
+        )
+    ]
     counts = {r["category"]: r["n"] for r in _rows(
         conn,
         "SELECT category, COUNT(*) AS n FROM entity_events WHERE entity_id=? GROUP BY category",

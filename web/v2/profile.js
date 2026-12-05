@@ -323,13 +323,22 @@
     const cats = [["all", T("ev.all")], ["judicial", T("ev.cat.judicial")], ["admin", T("ev.cat.admin")], ["change", T("ev.cat.change")], ["tender", T("ev.cat.tender")], ["operation", T("ev.cat.operation")]];
     const counts = ev.counts || {};
     const chips = cats.map(([k, label]) => `<span class="chip${k === "all" ? " on" : ""}" data-cat="${k}">${esc(label)} ${k === "all" ? (ev.total || 0) : (counts[k] || 0)}</span>`).join("");
-    const rows = items.map((x) => `<div class="ev-row" data-cat="${esc(x.category)}"><div class="ev-date">${esc(x.event_date)}</div>
+    const rows = items.map((x, i) => {
+      const evi = x.evidence || {};
+      const has = !!(evi.no || evi.authority);
+      return `<div class="ev-row ev-click" data-cat="${esc(x.category)}" data-i="${i}"${has ? ' title="' + esc((evi.no || "") + " · " + (evi.authority || "")) + '"' : ""}>
+      <div class="ev-date">${esc(x.event_date)}</div>
       <div><span class="sev ${sevClass(x.severity)}">${sevLabel(x.severity)}</span></div>
       <div class="ev-type">${esc(x.title_zh || x.title_en)}</div>
       <div class="ev-amt">${x.amount_usd ? fmt(x.amount_usd) : "—"}</div>
-      <div class="ev-status">${esc(T("ev.status." + (x.status || ""), {}) || (x.status || ""))}</div></div>`).join("");
+      <div class="ev-status">${esc(T("ev.status." + (x.status || ""), {}) || (x.status || ""))}</div></div>`;
+    }).join("");
     return `<div class="card"><div class="card-head"><div><h3>${esc(T("risk.title"))}</h3><div class="sub">${esc(T("risk.sub"))} · ${esc(T("risk.window"))}</div></div></div>
       <div style="padding:12px 18px 18px"><div class="chips">${chips}</div><div id="ev-list">${rows || `<div class="empty">${esc(T("ev.none"))}</div>`}</div></div></div>
+      <div class="card"><div class="card-head"><div><h3>${esc(T("ev.evidence.title"))}</h3><div class="sub">${esc(T("ev.evidence.sub"))}</div></div></div>
+        <div class="table-wrap"><table><thead><tr><th>${esc(T("ev.evidence.no"))}</th><th>${esc(T("ev.evidence.authority"))}</th><th>${esc(T("ev.evidence.type"))}</th><th>${esc(T("ev.evidence.conf"))}</th></tr></thead><tbody>
+        ${items.slice(0, 6).map((x) => { const evi = x.evidence || {}; return `<tr><td class="mono">${esc(evi.no || "—")}</td><td>${esc(evi.authority || "—")}</td><td>${esc(T("ev.etype." + (evi.type || ""), {}) || (evi.type || "—"))}</td><td>${esc(T("ev.econf." + (evi.confidence || ""), {}) || (evi.confidence || "—"))}</td></tr>`; }).join("") || `<tr><td colspan="4" class="mute">${esc(T("ev.none"))}</td></tr>`}
+        </tbody></table></div></div>
       ${lcPane(lc)}
       ${penPane(pen, ev)}`;
   }
