@@ -75,6 +75,42 @@ def _label(conn, code: str) -> dict:
 # primitives — one definition each, all transit-filtered
 # ---------------------------------------------------------------------------
 
+def monthly(conn, eid: str):
+    """Month-by-month valid trade, the only series the product should chart."""
+    rows = conn.execute(
+        f"""SELECT month,
+                   SUM(CASE WHEN {EXPORT_SQL} THEN amount_usd ELSE 0 END) AS export_usd,
+                   SUM(CASE WHEN {IMPORT_SQL} THEN amount_usd ELSE 0 END) AS import_usd,
+                   COUNT(*) AS records
+            FROM trade_records t
+            WHERE t.entity_id = ? AND {VALID_SQL}
+            GROUP BY month ORDER BY month""", (eid,)).fetchall()
+    return [{"month": r["month"], "export_usd": round(r["export_usd"] or 0, 2),
+             "import_usd": round(r["import_usd"] or 0, 2), "records": r["records"]} for r in rows]
+
+
+def provenance(conn, eid: str):
+    """How much of the six-digit HS detail is real, and where the rates come from."""
+    row = conn.execute(
+        f"""SELECT COUNT(*) AS rows_total,
+                   SUM(CASE WHEN hs_code_status = 'synthetic_inferred' THEN 1 ELSE 0 END) AS hs_synthetic,
+                   SUM(CASE WHEN hs_code_status = 'source_verified' THEN 1 ELSE 0 END) AS hs_verified,
+                   SUM(CASE WHEN COALESCE(hs_code_status,'unknown') = 'unknown' THEN 1 ELSE 0 END) AS hs_unknown,
+                   SUM(CASE WHEN fx_rate_source = 'implied_monthly' THEN 1 ELSE 0 END) AS fx_implied
+            FROM trade_records t WHERE t.entity_id = ? AND {VALID_SQL}""", (eid,)).fetchone()
+    total = row["rows_total"] or 0
+    hs_syn = row["hs_synthetic"] or 0
+    return {
+        "trade_rows": total,
+        "hs_synthetic_rows": hs_syn,
+        "hs_verified_rows": row["hs_verified"] or 0,
+        "hs_unknown_rows": row["hs_unknown"] or 0,
+        "hs_synthetic_share_pct": round(100.0 * hs_syn / total, 1) if total else 0.0,
+        "hs_granularity": "6-digit (simulated)" if hs_syn else "6-digit",
+        "fx_implied_rows": row["fx_implied"] or 0,
+    }
+
+
 def trade_totals(conn: sqlite3.Connection, eid: str) -> dict:
     """Export/import totals, months and range over valid rows only."""
     row = conn.execute(
@@ -333,6 +369,48 @@ def peer_view(conn: sqlite3.Connection, ent, eid: str, own_markets: set[str]) ->
 # public API
 # ---------------------------------------------------------------------------
 
+def _chapter_block(conn, eid, dir_sql, total, key, limit=MAX_CHAPTERS):
+    """Chapter mix for one trade direction, shares over that direction only."""
+    rows = _rows(
+        conn,
+        f"""SELECT t.hs_chapter AS chapter, SUM(t.amount_usd) AS usd,
+                   COUNT(DISTINCT t.partner_country) AS markets,
+                   SUM(CASE WHEN t.hs_code_status = 'synthetic_inferred' THEN 1 ELSE 0 END) AS synthetic_rows,
+                   COUNT(*) AS rows_total
+            FROM trade_records t
+            WHERE t.entity_id = ? AND {VALID_SQL} AND {dir_sql} AND t.hs_chapter <> ''
+            GROUP BY t.hs_chapter ORDER BY usd DESC LIMIT ?""",
+        (eid, limit),
+    )
+    out = []
+    for r in rows:
+        lab = conn.execute(
+            "SELECT label, label_en, label_vi FROM hs_chapters WHERE chapter = ?", (r["chapter"],)
+        ).fetchone()
+        top = _rows(
+            conn,
+            f"""SELECT t.partner_country AS market, SUM(t.amount_usd) AS usd
+                FROM trade_records t
+                WHERE t.entity_id = ? AND t.hs_chapter = ? AND {VALID_SQL} AND {dir_sql}
+                GROUP BY t.partner_country ORDER BY usd DESC LIMIT 3""",
+            (eid, r["chapter"]),
+        )
+        out.append({
+            "chapter": r["chapter"],
+            "label": (lab["label"] if lab else r["chapter"]) or r["chapter"],
+            "label_en": (lab["label_en"] if lab else r["chapter"]) or r["chapter"],
+            "label_vi": (lab["label_vi"] if lab else r["chapter"]) or r["chapter"],
+            key: round(float(r["usd"] or 0), 2),
+            "usd": round(float(r["usd"] or 0), 2),
+            "share_pct": _share(float(r["usd"] or 0), total),
+            "markets": int(r["markets"]),
+            "synthetic_hs_rows": int(r["synthetic_rows"] or 0),
+            "hs_rows": int(r["rows_total"] or 0),
+            "top_markets": [{"code": t["market"], "usd": round(float(t["usd"] or 0), 2)} for t in top],
+        })
+    return out
+
+
 def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
     ent = conn.execute("SELECT * FROM entities WHERE uid = ?", (uid,)).fetchone()
     if ent is None:
@@ -396,39 +474,8 @@ def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
     } for r in src_rows]
 
     # chapters across all export markets
-    crows = _rows(
-        conn,
-        f"""SELECT t.hs_chapter AS chapter, SUM(t.amount_usd) AS export_usd,
-                   COUNT(DISTINCT t.partner_country) AS markets
-            FROM trade_records t
-            WHERE t.entity_id = ? AND {VALID_SQL} AND {EXPORT_SQL} AND t.hs_chapter <> ''
-            GROUP BY t.hs_chapter ORDER BY export_usd DESC LIMIT ?""",
-        (eid, MAX_CHAPTERS),
-    )
-    chapters = []
-    for r in crows:
-        lab = conn.execute(
-            "SELECT label, label_en, label_vi FROM hs_chapters WHERE chapter = ?", (r["chapter"],)
-        ).fetchone()
-        top = _rows(
-            conn,
-            f"""SELECT t.partner_country AS market, SUM(t.amount_usd) AS usd
-                FROM trade_records t
-                WHERE t.entity_id = ? AND t.hs_chapter = ? AND {VALID_SQL} AND {EXPORT_SQL}
-                GROUP BY t.partner_country ORDER BY usd DESC LIMIT 3""",
-            (eid, r["chapter"]),
-        )
-        chapters.append({
-            "chapter": r["chapter"],
-            "label": (lab["label"] if lab else r["chapter"]) or r["chapter"],
-            "label_en": (lab["label_en"] if lab else r["chapter"]) or r["chapter"],
-            "label_vi": (lab["label_vi"] if lab else r["chapter"]) or r["chapter"],
-            "export_usd": round(float(r["export_usd"] or 0), 2),
-            "share_pct": _share(float(r["export_usd"] or 0), export_total),
-            "markets": int(r["markets"]),
-            "top_markets": [{"code": t["market"], "export_usd": round(float(t["usd"] or 0), 2)} for t in top],
-        })
-
+    chapters = _chapter_block(conn, eid, EXPORT_SQL, export_total, "export_usd")
+    sourcing_chapters = _chapter_block(conn, eid, IMPORT_SQL, imp_total, "import_usd")
     # buyers: only those with B/L evidence, with their status derived from dates
     as_of = totals["last_month"] or ""
     as_of_idx = _month_index(as_of) if as_of else None
@@ -512,10 +559,13 @@ def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
                 "coverage_pct": evidence["coverage_pct"],
             },
         },
+        "monthly": monthly(conn, eid),
+        "provenance": provenance(conn, eid),
         "markets": markets,
         "sourcing": sourcing,
         "peer_gaps": peer_gaps,
         "chapters": chapters,
+        "sourcing_chapters": sourcing_chapters,
         "buyers": buyers,
         "suppliers": suppliers,
         "lanes": lanes_all(conn, eid),

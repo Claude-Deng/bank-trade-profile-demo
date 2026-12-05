@@ -113,7 +113,9 @@ def _ports(conn) -> int:
 def _fx(conn) -> dict:
     cols = {r[1] for r in conn.execute("PRAGMA table_info(trade_records)")}
     if "fx_rate" not in cols:
-        return {"updated": 0}
+        raise RuntimeError(
+            "pypinyin is required to generate display names; pip install -r requirements.txt"
+        )
     rows = conn.execute(
         """SELECT rowid AS rid, record_id, month, currency, amount_original, amount_usd
            FROM trade_records
@@ -169,7 +171,9 @@ def _english_names(conn) -> dict:
     try:
         from pypinyin import lazy_pinyin
     except Exception:                                   # pragma: no cover
-        return {"updated": 0, "reason": "pypinyin unavailable"}
+        raise RuntimeError(
+            "pypinyin is required to generate display names; pip install -r requirements.txt"
+        )
     rows = conn.execute(
         """SELECT entity_id, entity_name, industry, province FROM entities
            WHERE country_code = 'CN' AND (english_name IS NULL OR english_name = '')""").fetchall()

@@ -132,7 +132,9 @@ def main():
     check("v2 USCC does not match VN entities",
           "/v1/entities/search?q=%s&country=VN" % uscc, lambda d: d["count"] == 0)
     check("v2 entity detail", "/v1/entities/vn-0001",
-          lambda d: d["uid"] == "vn-0001" and d["coverage"]["months_with_data"] == 36)
+          lambda d: d["uid"] == "vn-0001"
+          and d["coverage"]["months_with_data"] > 0
+          and d["coverage"]["months_with_data"] == d["coverage"]["months"])
     check("v2 entity 404", "/v1/entities/nope", None, expect=404)
     check("v2 fx", "/v1/fx?base=USD&quote=VND", lambda d: len(d["rates"]) == 36)
     check("v2 fx unknown currency", "/v1/fx?base=XXX", None, expect=404)

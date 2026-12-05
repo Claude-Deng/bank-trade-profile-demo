@@ -12,7 +12,7 @@ from __future__ import annotations
 import random
 from datetime import date
 
-from .. import db
+from .. import data_tables, db
 
 SEED = 20261205
 
@@ -232,6 +232,14 @@ def _month_value(base, growth, idx, rng, shock=None, start_idx=0):
     return max(val, 0)
 
 
+def _hs6(chapter, entity_id, month, partner):
+    """Deterministic six-digit code per (entity, month, partner), chapter-derived."""
+    codes = data_tables.HS6.get(chapter) or []
+    if not codes:
+        return chapter
+    return codes[data_tables._digest("%s|%s|%s|%s" % (entity_id, month, partner, chapter)) % len(codes)]
+
+
 def _story_entity(conn, story, cp, buyers):
     rng = random.Random(SEED + int(story["code"][-2:]))
     eid, uid = story["code"], story["uid"]
@@ -288,31 +296,30 @@ def _story_entity(conn, story, cp, buyers):
             trade_rows += 1
             conn.execute(
                 """INSERT OR REPLACE INTO trade_records
-                   (record_id, entity_id, month, direction, hs_code, hs_chapter, partner_country,
-                    currency, amount_original, amount_usd, quantity, unit, transit_flag, source,
-                    country_code, source_id, fx_rate, fx_as_of, hs_version, partner_entity_uid, data_status)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   (record_id, entity_id, month, direction, hs_code, hs_chapter, partner_country, currency, amount_original, amount_usd, quantity, unit, transit_flag, source, country_code, source_id, fx_rate, fx_as_of, hs_version, partner_entity_uid, data_status, original_hs_code, hs_code_status, classification_method, classification_confidence)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 ("C%s%s%s" % (eid[2:], month.replace("-", ""), cc), eid, month, "export",
-                 story["hs"], story["hs"], cc, story["currency"],
+                 _hs6(story["hs"], eid, month, cc), story["hs"], cc, story["currency"],
                  round(amt_usd / rate, 2) if story["currency"] == "VND" else amt_usd,
                  amt_usd, round(amt_usd / 3.2, 1), "kg", 0, "synthetic-vn", "VN", "src_syn_vn",
                  rate, month + "-28", "HS2017",
                  (cp.get((story["buyers"][0][0], cc), {}) or {}).get("uid") if story.get("buyers") else None,
-                 "synthetic"))
+                 "synthetic", story["hs"], "synthetic_inferred",
+                 "deterministic_allocation_from_chapter", 0))
         if story.get("new_markets") and month >= "2025-07":
             for cc, w, _d in story["new_markets"]:
                 amt_usd = round(exp_total * w, 2)
                 trade_rows += 1
                 conn.execute(
                     """INSERT OR REPLACE INTO trade_records
-                       (record_id, entity_id, month, direction, hs_code, hs_chapter, partner_country,
-                        currency, amount_original, amount_usd, quantity, unit, transit_flag, source,
-                        country_code, source_id, fx_rate, fx_as_of, hs_version, partner_entity_uid, data_status)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                       (record_id, entity_id, month, direction, hs_code, hs_chapter, partner_country, currency, amount_original, amount_usd, quantity, unit, transit_flag, source, country_code, source_id, fx_rate, fx_as_of, hs_version, partner_entity_uid, data_status, original_hs_code, hs_code_status, classification_method, classification_confidence)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     ("C%s%s%s" % (eid[2:], month.replace("-", ""), cc), eid, month, "export",
-                     story["hs"], story["hs"], cc, story["currency"], amt_usd, amt_usd,
-                     round(amt_usd / 3.2, 1), "kg", 0, "synthetic-vn", "VN", "src_syn_vn",
-                     rate, month + "-28", "HS2017", None, "synthetic"))
+                     _hs6(story["hs"], eid, month, cc), story["hs"], cc, story["currency"],
+                     amt_usd, amt_usd, round(amt_usd / 3.2, 1), "kg", 0, "synthetic-vn", "VN",
+                     "src_syn_vn", rate, month + "-28", "HS2017", None, "synthetic",
+                     story["hs"], "synthetic_inferred",
+                     "deterministic_allocation_from_chapter", 0))
         # import side (raw materials / components)
         if story.get("suppliers"):
             imp_total = total * story.get("import_share", 0.22)
@@ -329,14 +336,15 @@ def _story_entity(conn, story, cp, buyers):
                 trade_rows += 1
                 conn.execute(
                     """INSERT OR REPLACE INTO trade_records
-                       (record_id, entity_id, month, direction, hs_code, hs_chapter, partner_country,
-                        currency, amount_original, amount_usd, quantity, unit, transit_flag, source,
-                        country_code, source_id, fx_rate, fx_as_of, hs_version, partner_entity_uid, data_status)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                       (record_id, entity_id, month, direction, hs_code, hs_chapter, partner_country, currency, amount_original, amount_usd, quantity, unit, transit_flag, source, country_code, source_id, fx_rate, fx_as_of, hs_version, partner_entity_uid, data_status, original_hs_code, hs_code_status, classification_method, classification_confidence)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     ("C%s%sI%s" % (eid[2:], month.replace("-", ""), cc), eid, month, "import",
-                     "84" if story["hs"] != "84" else "73", "84", cc, "USD", amt, amt,
+                     _hs6("84" if story["hs"] != "84" else "73", eid, month, cc + "I"),
+                     "84" if story["hs"] != "84" else "73", cc, "USD", amt, amt,
                      round(amt / 4.1, 1), "kg", 0, "synthetic-vn", "VN", "src_syn_vn",
-                     rate, month + "-28", "HS2017", cp.get((name, cc), {}).get("uid"), "synthetic"))
+                     rate, month + "-28", "HS2017", cp.get((name, cc), {}).get("uid"), "synthetic",
+                     "84" if story["hs"] != "84" else "73", "synthetic_inferred",
+                     "deterministic_allocation_from_chapter", 0))
     return trade_rows, len(MONTHS) - start_idx
 
 

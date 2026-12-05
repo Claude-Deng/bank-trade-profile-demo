@@ -661,3 +661,9 @@ th{position:sticky;top:0;z-index:2}
 .node.dragging-node .lab{fill:#0d1b2a}
 .node:hover .lab{fill:#0d1b2a}
 .lab-sub{font-size:9px;fill:#7d92a6;font-weight:600}
+
+/* 4.3 confidence + provenance */
+.conf{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;letter-spacing:.02em}
+.conf.high{background:#e7f4ec;color:#1d7a46}
+.conf.medium{background:#fdf3e2;color:#a9700f}
+.conf.low{background:#fdecec;color:#a33b3b}

@@ -114,7 +114,7 @@ def _profile(conn, entity):
         "country_code": entity["country_code"],
         "legal_name": entity["legal_name"] or entity["entity_name"],
         "native_name": entity["native_name"],
-        "english_name": entity["english_name"],
+        "english_name": entity["english_name"] or entity["display_name_en"],
         "short_name": entity["short_name"],
         "entity_type": entity["entity_type"],
         "industry": entity["industry"],
@@ -151,7 +151,7 @@ def _score_entity(conn, entity, query, patterns):
     parts = {
         "legal_name": geo.similarity(query, entity["legal_name"] or ""),
         "native_name": geo.similarity(query, entity["native_name"] or ""),
-        "english_name": geo.similarity(query, entity["english_name"] or ""),
+        "english_name": geo.similarity(query, (entity["english_name"] or entity["display_name_en"] or "")),
         "short_name": geo.similarity(query, entity["short_name"] or ""),
         "entity_name": geo.similarity(query, entity["entity_name"] or ""),
         "trading_name": geo.similarity(query, entity["trading_name"] or ""),
@@ -276,7 +276,7 @@ def search(conn, query, country=None, limit=10, offset=0, query_type=None, match
             "identifiers": [],
             "name": entity["legal_name"] or entity["entity_name"],
             "native_name": entity["native_name"],
-            "english_name": entity["english_name"],
+            "english_name": entity["english_name"] or entity["display_name_en"],
             "industry": entity["industry"],
             "province": entity["province"],
             "match_type": mtype,
@@ -353,9 +353,9 @@ def list_entities(conn, q=None, country=None, industry=None, market=None, sort="
     if q:
         like = "%" + q.strip().lower() + "%"
         where.append("(lower(e.entity_name) LIKE ? OR lower(COALESCE(e.legal_name,'')) LIKE ? "
-                     "OR lower(COALESCE(e.english_name,'')) LIKE ? OR lower(COALESCE(e.short_name,'')) LIKE ? "
+                     "OR lower(COALESCE(e.english_name,'')) LIKE ? OR lower(COALESCE(e.display_name_en,'')) LIKE ? OR lower(COALESCE(e.short_name,'')) LIKE ? "
                      "OR e.entity_id LIKE ? OR e.uid LIKE ?)")
-        params.extend([like, like, like, like, "%" + q.strip() + "%", "%" + q.strip() + "%"])
+        params.extend([like, like, like, like, like, "%" + q.strip() + "%", "%" + q.strip() + "%"])
     if market:
         where.append("e.entity_id IN (SELECT entity_id FROM trade_records "
                      "WHERE partner_country = ? AND lower(direction) IN ('e','export'))")
@@ -423,70 +423,97 @@ def list_entities(conn, q=None, country=None, industry=None, market=None, sort="
 
 
 def entity(conn, uid):
+    """Company payload.
+
+    Identity comes from the entity row; every trade number comes from the
+    relations layer, so the company page, the network and the opportunity
+    engine cannot drift apart.
+    """
     row = _entity_row(conn, uid)
     if not row:
         return None
     profile = _profile(conn, row)
-    series = _rows(conn, """SELECT month,
-                                   SUM(CASE WHEN lower(direction) IN ('e','export') THEN amount_usd ELSE 0 END) AS export_usd,
-                                   SUM(CASE WHEN lower(direction) IN ('i','import') THEN amount_usd ELSE 0 END) AS import_usd,
-                                   COUNT(*) AS records
-                            FROM trade_records WHERE entity_id = ? GROUP BY month ORDER BY month""",
-                   (row["entity_id"],))
-    profile["monthly"] = series
+    rel = relations.for_entity(conn, uid)
+    cov = rel["coverage"]
+
+    profile["english_name"] = row["english_name"] or row["display_name_en"]
+    profile["display_name_en"] = row["display_name_en"]
+    profile["name_translation_status"] = row["name_translation_status"] or "unknown"
+    profile["coverage"] = {
+        "first_month": cov["first_month"],
+        "last_month": cov["last_month"],
+        "months": cov["months"],
+        "months_with_data": cov["months"],
+        "export_usd": cov["export_usd"],
+        "import_usd": cov["import_usd"],
+        "total_usd": cov["total_usd"],
+        "records": cov["records"],
+        "markets": cov["markets"],
+        "export_markets": cov["export_markets"],
+        "buyer_evidence": cov["buyer_evidence"],
+    }
+    profile["monthly"] = rel["monthly"]
+
+    dom = "export" if (cov["export_usd"] or 0) >= (cov["import_usd"] or 0) else "import"
+    src_chapters = rel["chapters"] if dom == "export" else rel["sourcing_chapters"]
+    profile["products_side"] = dom
+    profile["products"] = [
+        {"hs_chapter": c["chapter"], "label": c["label"], "label_en": c["label_en"],
+         "label_vi": c["label_vi"], "usd": c["usd"], "share_pct": c["share_pct"],
+         "synthetic_hs_share_pct": round(100.0 * c["synthetic_hs_rows"] / c["hs_rows"], 1)
+         if c["hs_rows"] else 0.0}
+        for c in src_chapters
+    ]
+
+    partners = []
+    total_partner = sum((m["export_usd"] or 0) + (m["import_usd"] or 0) for m in rel["markets"]) or 1.0
+    for m in rel["markets"]:
+        usd = (m["export_usd"] or 0) + (m["import_usd"] or 0)
+        partners.append({"country_code": m["code"], "label": m["label"], "label_en": m["label_en"],
+                         "label_vi": m.get("label_vi"), "usd": round(usd, 2),
+                         "share_pct": round(100.0 * usd / total_partner, 1)})
+    profile["partners"] = partners
+    profile["provenance"] = {**rel["provenance"],
+                             "fx_rows_implied": rel["provenance"]["fx_implied_rows"]}
+
     profile["data_status"] = _data_status(row)
     profile["identity_status"] = row["identity_status"] or "none"
-
-    # product mix for the dominant side only, shares recomputed inside that universe
-    cov = profile.get("coverage") or {}
-    dom = ("export" if (cov.get("export_usd") or 0) >= (cov.get("import_usd") or 0) else "import")
-    dom_sql = ("lower(direction) IN ('e','export')" if dom == "export"
-               else "lower(direction) IN ('i','import')")
-    products = _rows(conn, """SELECT t.hs_chapter AS hs_chapter,
-                                     COALESCE(h.label_vi, h.label, h.label_en) AS label,
-                                     COALESCE(h.label_en, h.label) AS label_en,
-                                     SUM(t.amount_usd) AS usd,
-                                     ROUND(100.0 * SUM(t.amount_usd) /
-                                           (SELECT SUM(x.amount_usd) FROM trade_records x
-                                              WHERE x.entity_id = t.entity_id
-                                                AND x.transit_flag = 0 AND x.amount_usd > 0
-                                                AND %s), 1) AS share_pct
-                              FROM trade_records t
-                              LEFT JOIN hs_chapters h ON h.chapter = t.hs_chapter
-                              WHERE t.entity_id = ? AND t.transit_flag = 0
-                                AND t.amount_usd > 0 AND t.hs_chapter <> ''
-                                AND %s
-                              GROUP BY t.hs_chapter ORDER BY usd DESC LIMIT 6""" % (dom_sql, dom_sql),
-                     (row["entity_id"],))
-    partners = _rows(conn, """SELECT v.country AS country_code,
-                                     COALESCE(c.label_vi, c.label, v.country) AS label,
-                                     COALESCE(c.label_en, c.label) AS label_en,
-                                     v.usd, v.share_pct
-                              FROM v_partner_mix v
-                              LEFT JOIN countries c ON c.code = v.country
-                              WHERE v.entity_id = ? ORDER BY v.usd DESC LIMIT 8""",
-                     (row["entity_id"],))
-    profile["products"] = products
-    profile["partners"] = partners
 
     sources = []
     seen = set()
     for sid in [row["source_id"]] + [i["source_id"] for i in profile["identifiers"]]:
         if sid and sid not in seen:
             seen.add(sid)
-            src = _source_trust(conn, sid)
-            count = conn.execute("SELECT COUNT(*) FROM trade_records WHERE entity_id = ? AND source_id = ?",
-                                 (row["entity_id"], sid)).fetchone()[0]
-            sources.append({**src, "trade_records": count,
+            trust = _source_trust(conn, sid)
+            count = conn.execute(
+                "SELECT COUNT(*) FROM trade_records WHERE entity_id = ? AND source_id = ?",
+                (row["entity_id"], sid),
+            ).fetchone()[0]
+            sources.append({**trust, "trade_records": count,
                             "used_for": "identity" if sid != row["source_id"] else "entity and trade records"})
     profile["sources"] = sources
+    profile["identifiers"] = [
+        dict(r) for r in conn.execute(
+            "SELECT identifier_type AS type, identifier_value AS value, country_code, "
+            "verification_status, source_id, synthetic FROM entity_identifiers "
+            "WHERE entity_uid = ? ORDER BY identifier_type", (uid,)
+        )
+    ]
+    profile["identifiers_note"] = "synthetic identifiers are pre-launch placeholders"
     return profile
 
 
+def _label(conn, table, key, code):
+    """Reference labels in the three product languages (zh=label, en, vi)."""
+    row = conn.execute(
+        "SELECT * FROM %s WHERE %s = ?" % (table, key), (code,)).fetchone()
+    if row is None:
+        return {"label": code, "label_en": code, "label_vi": code}
+    base = row["label"] or code
+    return {"label": base,
+            "label_en": row["label_en"] or base,
+            "label_vi": row["label_vi"] or base}
 
-# ---------------------------------------------------------------------------
-# GTI Demo 1.0 — dashboard, network, deterministic intelligence report
-# ---------------------------------------------------------------------------
 
 _DASH_CACHE = {}
 

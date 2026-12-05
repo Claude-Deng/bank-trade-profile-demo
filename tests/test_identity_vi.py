@@ -35,9 +35,9 @@ def top(con, q, country=None):
 def fixture(con):
     """A Vietnamese garment company with a native name, an English name and a short name."""
     return con.execute(
-        """SELECT uid, entity_name, english_name, short_name FROM entities
+        """SELECT uid, entity_name, COALESCE(english_name, display_name_en) AS english_name, short_name FROM entities
            WHERE country_code='VN' AND industry='Dệt may'
-             AND english_name IS NOT NULL AND short_name IS NOT NULL
+             AND COALESCE(english_name, display_name_en) IS NOT NULL AND short_name IS NOT NULL
              AND entity_id LIKE 'V%'
              AND (SELECT COUNT(*) FROM entities x WHERE x.short_name = entities.short_name) = 1
            ORDER BY entity_id LIMIT 1""").fetchone()

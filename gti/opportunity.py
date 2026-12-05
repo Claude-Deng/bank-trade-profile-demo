@@ -95,7 +95,11 @@ def _window(conn, eid: str, latest: str):
 
 
 def _months_with_data(conn, eid: str) -> int:
-    row = _one(conn, "SELECT COUNT(DISTINCT month) AS n FROM trade_records WHERE entity_id = ?", (eid,))
+    row = _one(conn, """
+        SELECT COUNT(DISTINCT month) AS n FROM trade_records
+        WHERE entity_id = ? AND transit_flag = 0 AND amount_usd > 0
+          AND lower(direction) IN ('e','export','i','import')
+    """, (eid,))
     return int(row["n"] or 0)
 
 
@@ -205,13 +209,50 @@ def _pct(part: float, whole: float) -> int:
     return int(round(part * 100.0 / whole))
 
 
+_BASE_CONF = {
+    "market_growth": 0.84, "buyer_replace": 0.82, "buyer_concentration": 0.78,
+    "supplier_substitution": 0.80, "buyer_evidence_gap": 0.74,
+    "market_scale": 0.72, "market_whitespace": 0.62,
+}
+
+
+def _confidence(item, hs_synth_pct, identity_ok, buyer_coverage_pct):
+    """Deterministic confidence: source quality, identity, coverage, HS status."""
+    score = _BASE_CONF.get(item["code"], 0.55)
+    factors = [{"key": "conf.base", "value": round(score, 2)}]
+    if hs_synth_pct >= 100.0:
+        score *= 0.86
+        factors.append({"key": "conf.hs_synthetic", "value": round(hs_synth_pct, 1)})
+    if not identity_ok:
+        score *= 0.93
+        factors.append({"key": "conf.identity_simulated", "value": None})
+    if item["code"].startswith("buyer") and buyer_coverage_pct < 50.0:
+        score *= 0.88
+        factors.append({"key": "conf.bl_coverage", "value": round(buyer_coverage_pct, 1)})
+    level = "high" if score >= 0.66 else ("medium" if score >= 0.5 else "low")
+    return {"score": round(score, 2), "level": level, "factors": factors}
+
+
+def _unique(pairs):
+    seen, out = set(), []
+    for key, params in pairs:
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append((key, params))
+    return out
+
+
 def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
     ent = _entity(conn, uid)
     if ent is None:
         return None
     eid = ent["entity_id"]
-    own_last = _one(conn, "SELECT MAX(month) AS m FROM trade_records WHERE entity_id = ?",
-                    (eid,))
+    own_last = _one(conn, """
+        SELECT MAX(month) AS m FROM trade_records
+        WHERE entity_id = ? AND transit_flag = 0 AND amount_usd > 0
+          AND lower(direction) IN ('e','export','i','import')
+    """, (eid,))
     latest = (own_last["m"] if own_last and own_last["m"] else _latest_month(conn))
     window, start = _window(conn, eid, latest)
     months = int(window["months"] or 0)
@@ -230,7 +271,11 @@ def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
     # where buyer-level evidence exists at all (B/L) and where it does not
     buyer_ev = relations.buyer_evidence(conn, eid) if months else {
         "markets": [], "markets_total": 0, "markets_with_bl": 0, "coverage_pct": 0.0}
-    supplier_total = sum(float(s["value"]) for s in suppliers) or 1.0
+    totals = relations.trade_totals(conn, eid)
+    import_total = float(totals["import_usd"] or 0.0)
+    named_supplier_total = sum(float(s["value"]) for s in suppliers)
+    supplier_total = import_total or named_supplier_total or 1.0
+    supplier_coverage_pct = round(100.0 * named_supplier_total / import_total, 1) if import_total else 0.0
 
     # ---------------------------------------------------------------- market growth
     young = [m for m in markets if int(m["months"]) <= YOUNG_MARKET_MONTHS
@@ -409,6 +454,10 @@ def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
                 ("ev.supplier_share", {"supplier": top["name"], "market": top["country_code"],
                                        "share": share, "value": float(top["value"]), "n": len(suppliers)}),
                 ("ev.supplier_total", {"value": supplier_total}),
+                ("ev.supplier_coverage", {"share_of_import": round(
+                    100.0 * float(top["value"]) / supplier_total, 1),
+                    "share_of_named": round(100.0 * float(top["value"]) / (named_supplier_total or 1.0), 1),
+                    "coverage": supplier_coverage_pct, "n": len(suppliers)}),
             ] + ([("ev.alt_suppliers", {"n": len(alts),
                                        "market": _top_country(alts)})] if alts else []),
             "finding": (("finding.supplier_substitution" if alts else "finding.supplier_single"),
@@ -479,6 +528,19 @@ def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
     items.sort(key=lambda it: priority.get(it["code"], 9))
     for i, it in enumerate(items, start=1):
         it["id"] = "%s-opp-%d" % (eid, i)
+
+    prov = relations.provenance(conn, eid)
+    hs_synth = float(prov.get("hs_synthetic_share_pct") or 0.0)
+    ident_ok = (ent["identity_status"] or "") == "verified_exact"
+    bl_cov = float(buyer_ev["coverage_pct"] or 0.0)
+    for it in items:
+        it["confidence"] = _confidence(it, hs_synth, ident_ok, bl_cov)
+        gaps = list(it.get("gaps") or [])
+        if hs_synth >= 100.0:
+            gaps.append(("gap.hs_simulated", {}))
+        if not ident_ok:
+            gaps.append(("gap.identity_simulated", {}))
+        it["gaps"] = _unique(gaps)
 
     return {
         "entity": {

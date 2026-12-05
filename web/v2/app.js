@@ -600,7 +600,21 @@
     catch (err) { rel = { markets: [], coverage: { markets: 0, buyer_evidence: {} } }; }
 
     state.uid = e.uid; localStorage.setItem("gti.uid", e.uid);
-    const c = e.coverage || {};
+    // every trade figure on this page comes from the relations layer
+    const cRaw = (rel && rel.coverage) || e.coverage || {};
+    const c = Object.assign({}, cRaw, { months_with_data: cRaw.months_with_data != null ? cRaw.months_with_data : cRaw.months });
+    const monthlyRows = (rel && rel.monthly) || e.monthly || [];
+    const exportTotal = Number(c.export_usd || 0);
+    const importTotal = Number(c.import_usd || 0);
+    const chapterRows = exportTotal >= importTotal
+      ? (rel.chapters || [])
+      : (rel.sourcing_chapters || []);
+    const products = chapterRows.length
+      ? chapterRows.map((p) => ({ label: label(p), value: p.usd, synthetic: p.synthetic_hs_rows, rows: p.hs_rows }))
+      : (e.products || []).map((p) => ({ label: label(p), value: p.usd, synthetic: 0, rows: 0 }));
+    const partnerRows = (rel.markets && rel.markets.length)
+      ? rel.markets.map((m) => ({ label: label(m), value: (m.export_usd || 0) + (m.import_usd || 0) }))
+      : (e.partners || []).map((p) => ({ label: label(p), value: p.usd }));
     const idn = (e.identifiers || [])[0] || {};
     const title = e.legal_name || e.entity_name || e.native_name || uid;
     const subtitle = e.english_name || "";
@@ -663,6 +677,7 @@
           <div class="card-head"><div><h3>${esc(T("company.products"))}</h3>
             <div class="sub">${esc(T("company.products.sub"))}</div></div></div>
           <div class="bars" id="eprods"></div>
+          <div class="note" id="eprod-note"></div>
         </div>
       </div>
 
@@ -690,7 +705,7 @@
     $("#go-net").addEventListener("click", () => { location.hash = "#/network"; });
     $("#go-report").addEventListener("click", () => { location.hash = "#/report"; });
 
-    const monthly = (e.monthly || []).map((m) => ({
+    const monthly = monthlyRows.map((m) => ({
       month: m.month, export: m.export_usd, import: m.import_usd,
     }));
     if (monthly.length) {
@@ -698,10 +713,27 @@
     } else {
       $("#eflow").innerHTML = `<div class="gap-note">${esc(T("company.nodata"))}</div>`;
     }
-    Charts.bars($("#eprods"), (e.products || []).slice(0, 6).map((p) => ({ label: label(p), value: p.usd })),
-      { percent: false });
-    Charts.bars($("#emarkets"), (e.partners || []).slice(0, 7).map((p) => ({ label: label(p), value: p.usd })),
-      { percent: false });
+    Charts.bars($("#eprods"), products.slice(0, 6), { percent: false });
+    Charts.bars($("#emarkets"), partnerRows.slice(0, 7), { percent: false });
+
+    const prov = (e.provenance || rel.provenance || {});
+    const synthShare = Number(prov.hs_synthetic_share_pct || 0);
+    const note = $("#eprod-note");
+    if (note) {
+      note.textContent = synthShare >= 100
+        ? T("company.products.simulated")
+        : T("company.products.partial", { pct: pct(synthShare) });
+      note.style.color = synthShare >= 100 ? "var(--amber-2)" : "";
+    }
+    const provRow = document.createElement("div");
+    provRow.className = "note";
+    provRow.style.marginTop = "10px";
+    provRow.textContent = [
+      T("prov.hs", { value: prov.hs_granularity || "—" }),
+      T("prov.hs_rows", { n: num(prov.hs_synthetic_rows || 0) }),
+      T("prov.fx", { n: num(prov.fx_implied_rows || 0) }),
+    ].join(" · ");
+    $("#eprods").closest(".card").appendChild(provRow);
   }
 
   /* ---------------- network ---------------- */
@@ -921,7 +953,8 @@
     const card = (o) => `
       <div class="opp-item" data-id="${esc(o.id)}">
         <div class="top"><span class="tag ${o.type === "market_expansion" ? "findings" : o.type === "buyer_opportunity" ? "facts" : "hypo"}">${esc(T("opp.type." + o.type))}</span>
-          ${o.market ? `<b>${esc(o.market)}</b>` : ""}</div>
+          ${o.market ? `<b>${esc(o.market)}</b>` : ""}
+          ${o.confidence ? `<span class="conf ${esc(o.confidence.level)}">${esc(T("conf." + o.confidence.level))}</span>` : ""}</div>
         <div class="nm">${esc(tr(o.finding))}</div>
       </div>`;
 
@@ -971,6 +1004,7 @@
           <span class="tag ${o.type === "market_expansion" ? "findings" : o.type === "buyer_opportunity" ? "facts" : "hypo"}">${esc(T("opp.type." + o.type))}</span>
           ${o.market ? `<b>${esc(o.market)}</b>` : ""}
           <span class="badge mut">${esc(T("opp.scope"))}</span>
+          ${o.confidence ? `<span class="conf ${esc(o.confidence.level)}">${esc(T("opp.confidence"))} · ${esc(T("conf." + o.confidence.level))}</span>` : ""}
         </div>
         <div class="layers">
           <section><h4><span class="tag facts">${esc(T("opp.layer.evidence"))}</span></h4><ul>${ev}</ul></section>
