@@ -238,6 +238,21 @@
     return map[t] ? T(map[t]) : t;
   }
 
+  function sigPane(intel) {
+    const sig = (intel && intel.risk_signals) || { items: [] };
+    const items = sig.items || [];
+    if (!items.length) return "";
+    const rows = items.map((x) => `<tr>
+      <td><span class="tag ${x.severity === "high" ? "warn" : ""}">${esc(T("rs.code." + x.code, {}) || x.code)}</span></td>
+      <td>${esc(x.target || (x.metric && x.metric.market) || "—")}</td>
+      <td class="num">${esc(x.metric && x.metric.share_pct != null ? x.metric.share_pct + "%" : x.metric && x.metric.change_pct != null ? x.metric.change_pct + "%" : x.metric && x.metric.departed_customers != null ? x.metric.departed_customers : "—")}</td>
+      <td class="mono">${esc(x.evidence_no || "—")}</td></tr>`).join("");
+    return `<div class="card"><div class="card-head"><div><h3>${esc(T("rs.title"))}</h3>
+      <div class="sub">${esc(T("rs.sub"))}</div></div></div>
+      <div class="table-wrap"><table><thead><tr><th>${esc(T("rs.col.code"))}</th><th>${esc(T("rs.col.target"))}</th><th class="num">${esc(T("rs.col.metric"))}</th><th>${esc(T("rs.col.evidence"))}</th></tr></thead>
+      <tbody>${rows}</tbody></table></div></div>`;
+  }
+
   function lcPane(lc) {
     const items = (lc && lc.items) || [];
     const body = items.map((c) => `<tr data-kind="case" data-id="${esc(c.case_id)}">
@@ -318,7 +333,7 @@
       </svg><div class="legendline">${esc(T("gr.legend"))}</div></div></div>`;
   }
 
-  function riskPane(ev, lc, pen) {
+  function riskPane(ev, lc, pen, intel) {
     const items = ev.items || [];
     const cats = [["all", T("ev.all")], ["judicial", T("ev.cat.judicial")], ["admin", T("ev.cat.admin")], ["change", T("ev.cat.change")], ["tender", T("ev.cat.tender")], ["operation", T("ev.cat.operation")]];
     const counts = ev.counts || {};
@@ -339,6 +354,7 @@
         <div class="table-wrap"><table><thead><tr><th>${esc(T("ev.evidence.no"))}</th><th>${esc(T("ev.evidence.authority"))}</th><th>${esc(T("ev.evidence.type"))}</th><th>${esc(T("ev.evidence.conf"))}</th></tr></thead><tbody>
         ${items.slice(0, 6).map((x) => { const evi = x.evidence || {}; return `<tr><td class="mono">${esc(evi.no || "—")}</td><td>${esc(evi.authority || "—")}</td><td>${esc(T("ev.etype." + (evi.type || ""), {}) || (evi.type || "—"))}</td><td>${esc(T("ev.econf." + (evi.confidence || ""), {}) || (evi.confidence || "—"))}</td></tr>`; }).join("") || `<tr><td colspan="4" class="mute">${esc(T("ev.none"))}</td></tr>`}
         </tbody></table></div></div>
+      ${sigPane(intel)}
       ${lcPane(lc)}
       ${penPane(pen, ev)}`;
   }
@@ -349,9 +365,10 @@
     injectStyles();
     let { e, rel, ev, uid, t } = ctx;
     const api = window.GTI_API || ((p) => fetch("/v1" + p).then((r) => (r.ok ? r.json() : null)));
+    let intel = null;
     let reg = null, shs = null, off = null, grp = null, lic = null, lc = null, pen = null, ip = null, graph = null;
     try {
-      const [a, b, c, d, f, g, h, i, j] = await Promise.all([
+      const [a, b, c, d, f, g, h, i, j, k] = await Promise.all([
         api("/entities/" + encodeURIComponent(uid) + "/registration"),
         api("/entities/" + encodeURIComponent(uid) + "/shareholders?size=20"),
         api("/entities/" + encodeURIComponent(uid) + "/officers?size=20"),
@@ -361,8 +378,9 @@
         api("/entities/" + encodeURIComponent(uid) + "/penalties?size=20"),
         api("/entities/" + encodeURIComponent(uid) + "/ip-assets?size=20"),
         api("/entities/" + encodeURIComponent(uid) + "/corporate-graph?limit=30"),
+        api("/intelligence/" + encodeURIComponent(uid) + "?months=18"),
       ]);
-      reg = a; shs = b; off = c; grp = d; lic = f; lc = g; pen = h; ip = i; graph = j;
+      reg = a; shs = b; off = c; grp = d; lic = f; lc = g; pen = h; ip = i; graph = j; intel = k;
     } catch (err) { /* panes fall back to empty */ }
 
     if (lc && lc.total) {
@@ -415,7 +433,7 @@
     const riskSection = document.createElement("section");
     riskSection.className = "tab-pane";
     riskSection.id = "tab-risk";
-    riskSection.innerHTML = riskPane(ev, lc, pen);
+    riskSection.innerHTML = riskPane(ev, lc, pen, intel);
     licPane.innerHTML = licensesPane(lic || { items: [], total: 0 }) + ipPane(ip || { items: [], total: 0 });
 
     const graphSection = document.createElement("section");

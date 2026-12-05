@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from gti import relations
 from gti.engines import AdvisorTask, Context, Profile, SCHEMA_VERSION, to_dict
 from gti.engines import advisor as advisor_mod
+from gti.engines import risk_signals
 from gti.engines import buyers as buyers_mod
 from gti.engines import metrics
 from gti.engines import rules as rules_mod
@@ -319,6 +320,10 @@ def build(conn, uid: str, months: int = 18, country: Optional[str] = None) -> Op
             "alternatives": suppliers_alt,
             "rules": {"named": "partner_entity_uid on an import record", "unknown": "import without a named counterparty"},
         },
+        "risk_signals": risk_signals.build(
+            conn, ent["entity_id"],
+            [{"market": m["market"], "export_usd": m["company_export_usd"]} for m in market_rows],
+            departed=sum((m.get("buyer_evidence") or {}).get("departed_customers", 0) for m in market_rows)),
         "opportunities": ordered,
         "gaps": gaps,
         "provenance": {"hs": (rel.get("provenance") or {}).get("hs") or "unknown",
