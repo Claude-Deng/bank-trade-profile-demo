@@ -267,6 +267,8 @@
         host.innerHTML = `<div class="empty">${esc(T("dash.market.empty"))}</div>`;
         return;
       }
+      const kb = document.querySelectorAll("#band-kpis .bk-val");
+      if (kb && kb.length === 4) kb[3].textContent = num(res.total);
       host.innerHTML = `<div class="mk-list">${res.items.map((r) => `
         <button class="mk-item" data-uid="${esc(r.uid)}">
           <span class="mk-nm">${esc(r.entity_name)}<span class="mk-en">${esc(r.english_name || "")}</span></span>
@@ -329,7 +331,12 @@
     const market = state.dashMarket && d.by_country.some((x) => x.code === state.dashMarket) ? state.dashMarket : null;
     state.dashMarket = market;
     const sn = $("#scope-note");
-    if (sn) sn.textContent = T("dash.scope.note", { n: num(d.global_totals.entities) });
+    if (sn) {
+      sn.textContent = market
+        ? T("dash.market.view", { c: market, s: T(state.scope === "GLOBAL" ? "dash.scope.global" : "dash.scope.vn") })
+        : T("dash.scope.note", { n: num(d.global_totals.entities) });
+      sn.classList.toggle("on-market", !!market);
+    }
     document.querySelectorAll(".scope-btn").forEach((b) => {
       b.addEventListener("click", () => {
         if (b.dataset.scope === scope) return;
@@ -346,7 +353,14 @@
     ];
     const money0 = (v) => "$" + (v / 1e9).toFixed(2) + "B";
 
-    $("#band-kpis").innerHTML = kpis.map((x) => `
+    const mrow = market ? d.by_country.find((x) => x.code === market) : null;
+    const kpis2 = mrow ? [
+      { k: T("dash.market.kpi.value", { c: market }), v: money(mrow.usd), s: T("dash.market.kpi.value.sub") },
+      { k: T("dash.market.kpi.share"), v: pct(mrow.share_pct), s: T("dash.market.kpi.share.sub") },
+      { k: T("dash.market.kpi.records"), v: num(mrow.records), s: T("dash.market.kpi.records.sub") },
+      { k: T("dash.market.kpi.companies"), v: "...", s: T("dash.market.kpi.companies.sub", { c: market }) },
+    ] : kpis;
+    $("#band-kpis").innerHTML = kpis2.map((x) => `
         <div class="bk"><div class="bk-lab">${esc(x.k)}</div>
           <div class="bk-val" data-n="${x.n}" data-f="${x.f}">${esc(x.v)}</div>
           <div class="bk-note">${esc(x.s)}</div></div>`).join("");

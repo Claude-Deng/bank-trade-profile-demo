@@ -57,3 +57,8 @@
 - 后端：`/v1/entities` 新增 `market` 参数（`entity_id IN (SELECT ... WHERE partner_country=? AND direction IN ('e','export'))`），并按 `market_usd` 排序；`repo.list_entities` 增加对应子查询列。返回 `total` 为该国出口企业总数（越南视角对美 = 518）。
 - 三语：`dash.market.*` 五键（标题、副标题、计数、清空、空态）。
 - 已知限制：GLOBAL 范围没有起点，弧线不绘制；地图仅绘制金额前 10 的伙伴国，其余国家不出现；HS 章节 30 缺少中文/越南语标签，回退显示章节号。
+
+
+### 3.2.1 市场视图 KPI（同日追加）
+
+选中市场后，顶部四个 KPI 从"范围总量"切换为"该市场视图"：出口至该国金额 / 占范围出口比重 / 该市场月度记录数 / 对该市场出口的企业数（异步补数），并在 scope 行显示 `Market view: US · scope Vietnam`；清除后恢复总量。这样点击地图的反馈不只是一行表格变化。
