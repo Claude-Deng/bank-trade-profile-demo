@@ -510,8 +510,8 @@
             </div>
             <div class="meta" style="margin-top:8px">
               <span class="badge warn dot">${esc(T("data." + (e.data_status || "synthetic")))}</span>
-              <span class="badge mut">${esc(T("report.f.identity", { value: e.identity_status || "—" }))}</span>
-              <span class="badge info">${esc(T("company.id_chip"))} ${esc(e.uid || "")}</span>
+              <span class="badge mut">${esc(T("tier." + (e.identity_status || "unverified")))}</span>
+              <span class="badge mut mono">${esc(e.uid || "")}</span>
             </div>
           </div>
           <div class="right">
