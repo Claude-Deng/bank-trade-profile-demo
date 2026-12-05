@@ -3,25 +3,49 @@
   "country_name": "Malaysia",
   "native_country_name": "Malaysia",
   "default_language": "en",
-  "supported_languages": ["en", "ms", "zh"],
+  "supported_languages": [
+    "en",
+    "ms",
+    "zh"
+  ],
   "default_currency": "MYR",
-  "supported_currencies": ["MYR", "USD", "SGD"],
+  "supported_currencies": [
+    "MYR",
+    "USD",
+    "SGD"
+  ],
   "timezone": "Asia/Kuala_Lumpur",
   "date_format": "DD/MM/YYYY",
-  "number_format": { "decimal_separator": ".", "thousand_separator": "," },
+  "number_format": {
+    "decimal_separator": ".",
+    "thousand_separator": ","
+  },
   "address_format": "{street}, {postcode} {city}, {state}",
   "company_identifier_types": [
     {
       "code": "SSM",
       "label_en": "SSM registration number",
       "label_native": "Nombor pendaftaran SSM",
-      "pattern": "^[0-9]{6,12}(-[A-Z])?$",
+      "pattern": "^[0-9]{12}$",
+      "note": "Template only. Verify against the actual registry feed before enabling."
+    },
+    {
+      "code": "SSM-OLD",
+      "label_en": "SSM registration number",
+      "label_native": "Nombor pendaftaran SSM",
+      "pattern": "^[0-9]{7}$",
       "note": "Template only. Verify against the actual registry feed before enabling."
     }
   ],
   "supported_data_sources": [],
   "supported_trade_fields": [],
-  "supported_company_fields": ["legal_name", "native_name", "entity_type", "city", "state"],
+  "supported_company_fields": [
+    "legal_name",
+    "native_name",
+    "entity_type",
+    "city",
+    "state"
+  ],
   "data_coverage": {
     "company_registry": "none",
     "customs_records": "none",

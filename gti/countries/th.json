@@ -25,7 +25,7 @@
       "code": "TIN",
       "label_en": "Tax ID",
       "label_native": "Tax ID",
-      "pattern": "^[0-9A-Z-]{6,20}$",
+      "pattern": "^[0-9]{13}$",
       "note": "Template only. Verify against the Revenue Department feed."
     }
   ],

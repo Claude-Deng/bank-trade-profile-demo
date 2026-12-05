@@ -1,7 +1,8 @@
 import os
 import sqlite3
 
-DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "demo.db")
+DB_PATH = os.environ.get("GTI_DB") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "demo.db")
 
 
 def connect(path=None):

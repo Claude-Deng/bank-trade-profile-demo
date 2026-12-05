@@ -116,14 +116,20 @@ def _score_entity(conn, entity, query, patterns):
         geo.similarity(query, entity["trading_name"] or ""),
     )
     evidence = {"name_score": round(score, 3)}
-    kind = geo.identifier_kind(query, patterns)
-    if kind:
+    for kind, pattern_country in geo.identifier_match(query, patterns):
+        if pattern_country is not None and pattern_country != entity["country_code"]:
+            continue
         hit = conn.execute(
-            "SELECT 1 FROM entity_identifiers WHERE entity_uid=? AND identifier_type=? "
-            "AND identifier_value=?", (entity["uid"], kind, query.strip().upper())).fetchone()
+            "SELECT verification_status, source_id FROM entity_identifiers "
+            "WHERE entity_uid=? AND identifier_type=? AND identifier_value=? "
+            "AND country_code=? AND verification_status='verified'",
+            (entity["uid"], kind, query.strip().upper(), entity["country_code"])).fetchone()
         if hit:
-            evidence["identifier"] = {"type": kind, "value": query.strip().upper()}
-            return 1.0, "exact", evidence
+            evidence["identifier"] = {"type": kind, "value": query.strip().upper(),
+                                      "country_code": entity["country_code"],
+                                      "source_id": hit["source_id"]}
+            # a verified identifier outranks every name-based signal
+            return 1.0, geo.match_type(1.0, identifier_hit=True), evidence
     return score, geo.match_type(score), evidence
 
 
@@ -133,11 +139,12 @@ def search(conn, query, country=None, limit=10):
     if not query:
         return []
 
+    country = country.upper() if country else None
     sql = "SELECT * FROM entities WHERE uid IS NOT NULL"
     params = []
     if country:
         sql += " AND country_code = ?"
-        params.append(country.upper())
+        params.append(country)
     else:
         enabled = [c["country_code"] for c in config.all_countries().values() if c.get("enabled")]
         sql += " AND country_code IN (%s)" % ",".join("?" * len(enabled))
@@ -146,14 +153,22 @@ def search(conn, query, country=None, limit=10):
     candidates = _rows(conn, sql, params)
 
     patterns = _patterns(country)
-    kind = geo.identifier_kind(query, patterns)
-    if kind:
+    known = {c["uid"] for c in candidates}
+    for kind, pattern_country in geo.identifier_match(query, patterns):
+        if country and pattern_country not in (None, country):
+            continue
         extra = _rows(conn, """SELECT e.* FROM entities e
                                JOIN entity_identifiers i ON i.entity_uid = e.uid
-                               WHERE i.identifier_type = ? AND i.identifier_value = ?""",
+                               WHERE i.identifier_type = ? AND i.identifier_value = ?
+                                 AND i.country_code = e.country_code
+                                 AND i.verification_status = 'verified'""",
                       (kind, query.strip().upper()))
-        known = {c["uid"] for c in candidates}
-        candidates += [r for r in extra if r["uid"] not in known]
+        for row in extra:
+            if country and row["country_code"] != country:
+                continue
+            if row["uid"] not in known:
+                known.add(row["uid"])
+                candidates.append(row)
 
     scored = []
     for entity in candidates:
@@ -175,12 +190,22 @@ def search(conn, query, country=None, limit=10):
     return scored[:limit]
 
 def _patterns(country=None):
+    """identifier code -> {pattern, country}, never overwriting one country with another."""
     out = {}
+    country = country.upper() if country else None
     for cfg in config.all_countries().values():
         if country and cfg["country_code"] != country:
             continue
         for ident in cfg.get("company_identifier_types", []):
-            out[ident.get("code") or cfg["country_code"]] = ident.get("pattern")
+            code = ident.get("code") or cfg["country_code"]
+            existing = out.get(code)
+            if existing and existing["pattern"] != ident.get("pattern"):
+                # same code in two countries (e.g. a generic TIN): keep both under
+                # a namespaced key so neither can shadow the other.
+                out["%s:%s" % (cfg["country_code"], code)] = {
+                    "pattern": ident.get("pattern"), "country": cfg["country_code"]}
+                continue
+            out[code] = {"pattern": ident.get("pattern"), "country": cfg["country_code"]}
     return out
 
 

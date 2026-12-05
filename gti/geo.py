@@ -85,22 +85,59 @@ def _window_in(needle, haystack):
             return True
     return False
 
+MATCH_TIERS = ("verified_exact", "high_confidence", "possible_match", "unverified")
+
+
 def match_type(score, identifier_hit=False):
+    """Map a numeric score to the four identity tiers.
+
+    A name can never prove identity: even an identical normalised name is only
+    `high_confidence`. `verified_exact` requires a reliable identifier that was
+    matched in `repo.search` (issuing country + verification status checked
+    there), so callers must pass identifier_hit=True for that case.
+    """
     if identifier_hit:
-        return "exact"
+        return "verified_exact"
     if score >= 0.97:
-        return "exact"
-    if score >= 0.88:
-        return "high"
+        return "high_confidence"
     if score >= 0.62:
-        return "possible"
+        return "possible_match"
     return "unverified"
 
 
 def identifier_kind(value, patterns):
-    """Return the identifier code whose regex matches the value, else None."""
+    """Return the identifier code whose regex matches the value, else None.
+
+    `patterns` maps identifier code -> regex string, optionally wrapped as
+    {"pattern": ..., "country": ...}. The country is returned to callers via
+    `identifier_match` so a cross-country collision cannot pass as a match.
+    """
     value = (value or "").strip().upper().replace(" ", "")
-    for code, pattern in patterns.items():
+    for code, spec in patterns.items():
+        pattern = spec.get("pattern") if isinstance(spec, dict) else spec
         if pattern and re.match(pattern, value):
             return code
     return None
+
+
+def identifier_match(value, patterns):
+    """Every (code, country_code) whose pattern matches, most specific first.
+
+    A bare number can satisfy more than one country's identifier format, so this
+    returns a list rather than guessing: callers verify each candidate against
+    the identifier table (type + value + issuing country + status) and only a
+    verified row can produce `verified_exact`.
+    """
+    value = (value or "").strip().upper().replace(" ", "")
+    hits = []
+    for code, spec in patterns.items():
+        if isinstance(spec, dict):
+            pattern, country = spec.get("pattern"), spec.get("country")
+        else:
+            pattern, country = spec, None
+        if pattern and re.match(pattern, value):
+            hits.append((code, country))
+    # an anchored, longer pattern is the more specific reading of the value
+    hits.sort(key=lambda item: -len(patterns.get(item[0], {}).get("pattern", "")
+                                    if isinstance(patterns.get(item[0]), dict) else ""))
+    return hits

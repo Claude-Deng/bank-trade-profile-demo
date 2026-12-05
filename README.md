@@ -135,3 +135,27 @@ python scripts/build_docs.py --doc data_dictionary --lang all
 ```
 
 输出到 `docs/dist/<doc>-<lang>.docx`，再用办公工具转 PDF。现有：`data_dictionary`（GTI 数据字典 v2，8 节）。新增文档只需在 `DOCS` 里加一个 key，三语内容写在同一处。
+
+---
+
+## Phase 1 验证状态（2026-12-05）
+
+V2 架构已通过 Phase 1 技术验证：迁移双路径（全新库 / 现有库）通过且幂等，33 项接口用例与 14 项越南身份用例全部通过，V1 页面与口径未被破坏。
+
+```powershell
+python scripts/migrate.py --status      # 迁移状态（0000/0001/0002）
+python scripts/migrate.py               # 应用待执行迁移（自动备份到 backups/）
+python tests/test_phase1_api.py         # 33 项接口测试（需先启动服务）
+python tests/test_identity_vi.py        # 14 项越南身份测试（直连 demo.db）
+```
+
+指向另一个库做隔离验证：
+
+```powershell
+$env:GTI_DB = "D:\temp\fresh.db"
+python scripts/migrate.py
+```
+
+报告：`docs/GTI_PHASE1_AUDIT.md`（审计）、`docs/GTI_PHASE1_TEST_REPORT.md`（测试结果）、`docs/GTI_PHASE1_ISSUES.md`（问题清单）。
+
+关键约定：`verified_exact` 只由已核验标识符（MST / USCC）产生；名称相似度最高只到 `high_confidence`，只用于候选，不合并主体。国家配置启用 ≠ 有数据，`/v1/coverage` 才代表真实覆盖。

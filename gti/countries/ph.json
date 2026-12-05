@@ -24,7 +24,14 @@
       "code": "SEC",
       "label_en": "SEC registration number",
       "label_native": "SEC registration number",
-      "pattern": "^[0-9A-Z-]{6,20}$",
+      "pattern": "^[A-Z]{2,3}-?[0-9]{5,8}$",
+      "note": "Template only. Verify against the SEC feed."
+    },
+    {
+      "code": "TIN",
+      "label_en": "SEC registration number",
+      "label_native": "SEC registration number",
+      "pattern": "^[0-9]{9}$",
       "note": "Template only. Verify against the SEC feed."
     }
   ],

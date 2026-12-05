@@ -15,6 +15,14 @@ def _conn():
     return db.connect()
 
 
+def _require_country(code):
+    """404 for unknown or disabled countries — an empty list would hide the mistake."""
+    try:
+        return config.get_country(code)
+    except config.CountryConfigError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
 @router.get("/meta")
 def v1_meta():
     conn = _conn()
@@ -31,20 +39,42 @@ def v1_meta():
 
 @router.get("/countries")
 def v1_countries(enabled_only: bool = True):
+    """Every configured country, each carrying its own `enabled` flag.
+
+    `enabled` states that the country's *config and pipeline* are wired, never that
+    real trade data exists. Coverage is reported separately by /coverage.
+    """
     data = config.enabled_countries() if enabled_only else config.all_countries()
-    return list(data.values())
+    items = []
+    for cfg in data.values():
+        item = dict(cfg)
+        item["data_status"] = ("synthetic demo data" if cfg["country_code"] in ("CN", "VN")
+                               else "no data connected")
+        items.append(item)
+    return {"count": len(items), "items": items,
+            "note": "enabled means the country configuration is wired, not that real "
+                    "trade data is available; see /v1/coverage for actual coverage."}
 
 
 @router.get("/countries/{code}")
 def v1_country(code: str):
+    """Config detail, available for enabled and disabled countries alike."""
     try:
-        return config.get_country(code)
-    except KeyError as exc:
+        cfg = config.get_country(code, require_enabled=False)
+    except config.CountryConfigError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    item = dict(cfg)
+    item["enabled"] = bool(cfg.get("enabled"))
+    item["data_status"] = ("synthetic demo data" if cfg["country_code"] in ("CN", "VN")
+                           else "no data connected")
+    return item
 
 
 @router.get("/coverage")
 def v1_coverage(country: str | None = None):
+    if country:
+        _require_country(country)
+        country = country.upper()
     conn = _conn()
     try:
         return {"items": repo.coverage(conn, country)}
@@ -56,11 +86,16 @@ def v1_coverage(country: str | None = None):
 def v1_search(q: str = Query(..., min_length=1),
               country: str | None = None,
               limit: int = Query(10, ge=1, le=50)):
+    if country:
+        _require_country(country)
+        country = country.upper()
     conn = _conn()
     try:
         items = repo.search(conn, q, country=country, limit=limit)
         return {"query": q, "count": len(items), "items": items,
-                "note": "Name similarity is a candidate list, not a confirmed match."}
+                "note": "Match tiers: verified_exact needs a verified identifier; "
+                        "an identical name is only high_confidence. Name matching never "
+                        "confirms identity and never merges entities."}
     finally:
         conn.close()
 

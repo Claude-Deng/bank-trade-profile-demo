@@ -59,6 +59,8 @@ def main():
     args = ap.parse_args()
 
     migrations = discover()
+    # A missing database is created by connect(); back up only a real, non-empty file.
+    existed = os.path.exists(db.DB_PATH) and os.path.getsize(db.DB_PATH) > 0
     conn = db.connect()
     applied = db.applied_versions(conn)
 
@@ -84,7 +86,7 @@ def main():
         print("database is up to date (%d migrations)" % len(applied))
         return
 
-    if not args.no_backup and os.path.exists(db.DB_PATH):
+    if not args.no_backup and existed:
         print("backup:", backup(db.DB_PATH))
 
     for m in pending:

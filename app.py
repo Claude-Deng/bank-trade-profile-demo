@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 import analytics
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-DB = os.path.join(BASE, "demo.db")
+DB = os.environ.get("GTI_DB") or os.path.join(BASE, "demo.db")
 WEB = os.path.join(BASE, "web")
 AS_OF = "2026-09"
 _ENTITY_CACHE: dict[str, dict] = {}
@@ -41,6 +41,17 @@ def money(v):
     return round(float(v or 0), 2)
 
 
+V1_COUNTRY = "CN"   # the legacy v1 demo is the China export view; V2 rows live in /v1
+
+
+def v1_scope(con, entity_id):
+    """Return the row's country, so v1 endpoints can refuse V2-only entities."""
+    row = con.execute(
+        "SELECT COALESCE(country_code, ?) AS cc FROM entities WHERE entity_id=?",
+        (V1_COUNTRY, entity_id)).fetchone()
+    return row["cc"] if row else None
+
+
 @app.get("/")
 def index():
     return FileResponse(os.path.join(WEB, "index.html"))
@@ -49,9 +60,15 @@ def index():
 @app.get("/api/meta")
 def meta():
     con = db()
-    n_ent = con.execute("SELECT COUNT(*) FROM entities").fetchone()[0]
-    n_rec = con.execute("SELECT COUNT(*) FROM trade_records").fetchone()[0]
-    n_bl = con.execute("SELECT COUNT(*) FROM bl_records").fetchone()[0]
+    n_ent = con.execute(
+        "SELECT COUNT(*) FROM entities WHERE COALESCE(country_code,?) = ?",
+        (V1_COUNTRY, V1_COUNTRY)).fetchone()[0]
+    n_rec = con.execute(
+        "SELECT COUNT(*) FROM trade_records WHERE COALESCE(country_code,?) = ?",
+        (V1_COUNTRY, V1_COUNTRY)).fetchone()[0]
+    n_bl = con.execute(
+        "SELECT COUNT(*) FROM bl_records b JOIN entities e ON e.entity_id=b.entity_id "
+        "WHERE COALESCE(e.country_code,?) = ?", (V1_COUNTRY, V1_COUNTRY)).fetchone()[0]
     con.close()
     return {
         "as_of": AS_OF,
@@ -73,7 +90,8 @@ def _registry(con) -> list[dict]:
                       COALESCE(p.total_12m, 0) AS total_12m, p.yoy_ytd_pct AS yoy,
                       p.months_present AS months,
                       (SELECT COUNT(*) FROM bl_records b WHERE b.entity_id = e.entity_id) AS bl
-               FROM entities e LEFT JOIN v_entity_profile p ON p.entity_id = e.entity_id""").fetchall()
+               FROM entities e LEFT JOIN v_entity_profile p ON p.entity_id = e.entity_id
+               WHERE COALESCE(e.country_code, 'CN') = 'CN'""").fetchall()
         _REGISTRY = [dict(r) for r in rows]
     return _REGISTRY
 
@@ -123,11 +141,13 @@ def resolve(q: str = Query(default="", max_length=60)):
                        WHEN entity_name LIKE ? THEN 2
                        ELSE 1 END AS score
            FROM entities
-           WHERE entity_name LIKE ? OR uscc LIKE ?
+           WHERE COALESCE(country_code, 'CN') = 'CN'
+             AND (entity_name LIKE ? OR uscc LIKE ?)
            ORDER BY score DESC, entity_name LIMIT 8""",
         (q, q + "%", like, like)).fetchall()
     alias = con.execute(
-        "SELECT entity_id FROM entity_aliases WHERE alias LIKE ? LIMIT 8", (like,)).fetchall()
+        "SELECT a.entity_id FROM entity_aliases a JOIN entities e ON e.entity_id=a.entity_id "
+        "WHERE a.alias LIKE ? AND COALESCE(e.country_code,'CN')='CN' LIMIT 8", (like,)).fetchall()
     ids = {r["entity_id"] for r in rows} | {r["entity_id"] for r in alias}
     out = []
     for eid in ids:
@@ -150,6 +170,8 @@ def resolve(q: str = Query(default="", max_length=60)):
 def api_peers(entity_id: str):
     con = db()
     try:
+        if v1_scope(con, entity_id) != V1_COUNTRY:
+            raise HTTPException(404, "entity not in the v1 dataset")
         data = analytics.peers(con, entity_id)
     finally:
         con.close()
@@ -162,9 +184,8 @@ def api_peers(entity_id: str):
 def api_hypotheses(entity_id: str):
     con = db()
     try:
-        exists = con.execute("SELECT 1 FROM entities WHERE entity_id=?", (entity_id,)).fetchone()
-        if not exists:
-            raise HTTPException(404, "entity not found")
+        if v1_scope(con, entity_id) != V1_COUNTRY:
+            raise HTTPException(404, "entity not in the v1 dataset")
         return {"items": analytics.hypotheses(con, entity_id)}
     finally:
         con.close()
