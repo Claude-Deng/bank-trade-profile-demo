@@ -72,12 +72,55 @@ def v1_country(code: str):
 
 @router.get("/coverage")
 def v1_coverage(country: str | None = None):
+    """What data exists, where it came from, and how far it may be trusted.
+
+    A country can be `enabled` (pipeline wired) with zero rows; the two are
+    reported separately on purpose.
+    """
     if country:
         _require_country(country)
         country = country.upper()
     conn = _conn()
     try:
-        return {"items": repo.coverage(conn, country)}
+        rows = repo.coverage(conn, country)
+        items = []
+        for row in rows:
+            code = row["country_code"]
+            cfg = config.get_country(code, require_enabled=False)
+            statuses = {r["data_status"] or "unknown": r["n"] for r in conn.execute(
+                "SELECT data_status, COUNT(*) AS n FROM entities WHERE country_code = ? "
+                "GROUP BY data_status", (code,))}
+            records = conn.execute(
+                "SELECT COUNT(*) AS n, MIN(month) AS first_month, MAX(month) AS last_month "
+                "FROM trade_records t JOIN entities e ON e.entity_id = t.entity_id "
+                "WHERE e.country_code = ?", (code,)).fetchone()
+            bls = conn.execute(
+                "SELECT COUNT(*) AS n FROM bl_records b JOIN entities e ON e.entity_id = b.entity_id "
+                "WHERE e.country_code = ?", (code,)).fetchone()["n"]
+            sources = [dict(r) for r in conn.execute(
+                "SELECT s.source_id, s.source_name, s.source_type, s.is_synthetic, "
+                "s.trust_level, s.license_scope, s.last_updated_at "
+                "FROM data_sources s WHERE s.source_country = ? OR s.source_id IN "
+                "(SELECT DISTINCT t.source_id FROM trade_records t JOIN entities e "
+                " ON e.entity_id = t.entity_id WHERE e.country_code = ? AND t.source_id IS NOT NULL)",
+                (code, code))]
+            items.append({
+                **row,
+                "country": cfg["country_name"],
+                "enabled": bool(cfg.get("enabled")),
+                "data_status": statuses,
+                "trade_records": records["n"],
+                "first_month": records["first_month"] or row["first_month"],
+                "last_month": records["last_month"] or row["last_month"],
+                "bl_records": bls,
+                "sources": sources,
+                "note": ("enabled only means the pipeline is configured; data_status says "
+                         "whether the rows are synthetic, imported or verified"),
+            })
+        return {"items": items,
+                "tiers": {t: conn.execute(
+                    "SELECT COUNT(*) FROM entities WHERE identity_status = ?", (t,)).fetchone()[0]
+                    for t in ("verified", "synthetic_match", "unverified", "none")}}
     finally:
         conn.close()
 
@@ -85,19 +128,29 @@ def v1_coverage(country: str | None = None):
 @router.get("/entities/search")
 def v1_search(q: str = Query(..., min_length=1),
               country: str | None = None,
-              limit: int = Query(10, ge=1, le=50)):
+              limit: int = Query(10, ge=1, le=50),
+              offset: int = Query(0, ge=0),
+              query_type: str | None = Query(None, pattern="^(tax_id|legal_name|native_name|english_name|alias)$"),
+              match_type: str | None = None):
     if country:
         _require_country(country)
         country = country.upper()
+    if match_type:
+        allowed = ("verified_exact", "synthetic_exact_match", "high_confidence",
+                   "possible_match", "unverified")
+        if match_type not in allowed:
+            raise HTTPException(status_code=400, detail="unknown match_type: %s" % match_type)
     conn = _conn()
     try:
-        items = repo.search(conn, q, country=country, limit=limit)
-        return {"query": q, "count": len(items), "items": items,
-                "note": "Match tiers: verified_exact needs a verified identifier; "
-                        "an identical name is only high_confidence. Name matching never "
-                        "confirms identity and never merges entities."}
+        data = repo.search(conn, q, country=country, limit=limit, offset=offset,
+                           query_type=query_type, match_type=match_type)
     finally:
         conn.close()
+    return {"query": q, **data,
+            "note": "Match tiers: verified_exact needs a verified identifier from a "
+                    "non-synthetic source; a synthetic identifier is synthetic_exact_match; "
+                    "an identical name is only high_confidence. Name matching never "
+                    "confirms identity and never merges entities."}
 
 
 @router.get("/entities/{uid}")
@@ -105,6 +158,19 @@ def v1_entity(uid: str):
     conn = _conn()
     try:
         data = repo.entity(conn, uid)
+    finally:
+        conn.close()
+    if not data:
+        raise HTTPException(status_code=404, detail="entity not found: %s" % uid)
+    return data
+
+
+@router.get("/entities/{uid}/shipments")
+def v1_shipments(uid: str):
+    """Bill-of-lading evidence: buyers, lanes, recent documents."""
+    conn = _conn()
+    try:
+        data = repo.shipments(conn, uid)
     finally:
         conn.close()
     if not data:

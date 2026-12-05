@@ -85,19 +85,23 @@ def _window_in(needle, haystack):
             return True
     return False
 
-MATCH_TIERS = ("verified_exact", "high_confidence", "possible_match", "unverified")
+MATCH_TIERS = ("verified_exact", "synthetic_exact_match", "high_confidence",
+               "possible_match", "unverified")
+
+TIER_RANK = {name: i for i, name in enumerate(MATCH_TIERS)}
 
 
-def match_type(score, identifier_hit=False):
-    """Map a numeric score to the four identity tiers.
+def match_type(score, identifier_hit=False, source_trusted=True):
+    """Map a numeric score to the identity tiers.
 
     A name can never prove identity: even an identical normalised name is only
-    `high_confidence`. `verified_exact` requires a reliable identifier that was
-    matched in `repo.search` (issuing country + verification status checked
-    there), so callers must pass identifier_hit=True for that case.
+    `high_confidence`. An identifier that matches the number but comes from a
+    synthetic or unverified source is `synthetic_exact_match`: the digits match,
+    the identity does not. Only a verified identifier from a trusted source is
+    `verified_exact`, and the caller must check the source before asking for it.
     """
     if identifier_hit:
-        return "verified_exact"
+        return "verified_exact" if source_trusted else "synthetic_exact_match"
     if score >= 0.97:
         return "high_confidence"
     if score >= 0.62:

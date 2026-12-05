@@ -104,6 +104,30 @@ con.execute("SELECT entity_id, entity_name, yoy_ytd_pct FROM v_entity_profile LI
 
 演示时把这几条调出来，比讲十句"我们重视数据质量"管用。
 
+## Phase 1.1 — data integrity and Vietnam front-end
+
+* New identity tier **`synthetic_exact_match`**: an identifier that matches the digits but comes from
+  a synthetic source is no longer reported as `verified_exact`.
+* Every fact row carries `data_status` (`synthetic` / `imported_unverified` / `source_verified` /
+  `identity_verified` / `license_restricted`); every source carries `trust_level`, `is_synthetic`
+  and `license_scope`.
+* Search gained `country`, `query_type`, `match_type`, `limit` and `offset`; each hit carries
+  `explain_match` and its primary identifier.
+* Profile gained `data_status`, `identity_status`, `products`, `partners` and `sources`.
+* New Vietnam-first prototype at **`/v2/`** (Vietnamese by default, EN/中文 switch, `/v2/#/coverage`).
+
+Migrations: `0003_trust`, `0004_identity_backfill`, `0005_reference_fill` (all additive, runner backs
+up automatically).
+
+```bash
+python scripts/migrate.py
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
+# http://127.0.0.1:8000/v2/
+```
+
+Docs: `docs/GTI_PHASE1_1_AUDIT.md`, `docs/GTI_PHASE1_1_IMPLEMENTATION.md`,
+`docs/GTI_PHASE1_1_TEST_REPORT.md`, `docs/GTI_PHASE1_1_ISSUES.md`.
+
 ## 六、演示界面与分析层
 
 ```bash

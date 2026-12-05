@@ -109,8 +109,8 @@ def main():
     check("v2 coverage bad country 404", "/v1/coverage?country=ZZ", None, expect=404)
 
     q = urllib.parse.quote(vn_mst or "")
-    check("v2 search by MST -> verified_exact", "/v1/entities/search?q=" + q,
-          lambda d: d["count"] == 1 and d["items"][0]["match_type"] == "verified_exact")
+    check("v2 search by MST -> synthetic_exact_match", "/v1/entities/search?q=" + q,
+          lambda d: d["count"] == 1 and d["items"][0]["match_type"] == "synthetic_exact_match")
     check("v2 search same MST, country CN -> no bleed",
           "/v1/entities/search?q=%s&country=CN" % q,
           lambda d: all(i["country_code"] == "CN" for i in d["items"]))

@@ -25,6 +25,12 @@ while (_y, _m) <= (2026, 9):
 app = FastAPI(title="Trade Profile Demo")
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
+# V2 prototype front-end (independent of the v1 page, which stays as it is).
+V2_WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "v2")
+if os.path.isdir(V2_WEB):
+    app.mount("/v2", StaticFiles(directory=V2_WEB, html=True), name="v2")
+    app.mount("/v2/static", StaticFiles(directory=V2_WEB), name="v2-static")
+
 # V2 read model (additive). v1 routes below are untouched.
 from gti.api import router as v1_router  # noqa: E402
 

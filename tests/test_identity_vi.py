@@ -27,7 +27,7 @@ def case(name, ok, detail=""):
 
 
 def top(con, q, country=None):
-    hits = repo.search(con, q, country=country, limit=5)
+    hits = repo.search(con, q, country=country, limit=5)["items"]
     return hits[0] if hits else None
 
 
@@ -75,13 +75,13 @@ def main():
     row = con.execute("SELECT entity_uid, identifier_value FROM entity_identifiers "
                       "WHERE identifier_type='MST' LIMIT 1").fetchone()
     h6 = top(con, row["identifier_value"])
-    case("6. MST -> verified_exact",
+    case("6. MST from a synthetic source -> synthetic_exact_match",
          h6 is not None and h6["uid"] == row["entity_uid"]
-         and h6["match_type"] == "verified_exact",
+         and h6["match_type"] == "synthetic_exact_match",
          h6 and (h6["uid"], h6["match_type"], h6["evidence"].get("identifier", {}).get("type")))
 
     # 7. similar names stay candidates, never verified, never merged
-    hits7 = repo.search(con, "May mặc Hà", limit=10)
+    hits7 = repo.search(con, "May mặc Hà", limit=10)["items"]
     distinct = len({h["uid"] for h in hits7})
     case("7. similar names -> distinct candidates",
          len(hits7) >= 2 and distinct == len(hits7)
@@ -94,7 +94,7 @@ def main():
         WHERE country_code='VN' AND short_name IS NOT NULL
         GROUP BY short_name HAVING n > 1 LIMIT 1""").fetchone()
     if pair:
-        hits8 = repo.search(con, pair["short_name"], limit=10)
+        hits8 = repo.search(con, pair["short_name"], limit=10)["items"]
         uids = {h["uid"] for h in hits8}
         ids = {con.execute("SELECT identifier_value FROM entity_identifiers "
                            "WHERE entity_uid=? AND identifier_type='MST'", (u,)).fetchone()[0]
@@ -114,7 +114,7 @@ def main():
 
     # 10. unknown company -> no result, and nothing pretends to be verified
     case("10. unknown company -> empty",
-         repo.search(con, "Công ty TNHH Không Tồn Tại 123") == [],
+         repo.search(con, "Công ty TNHH Không Tồn Tại 123")["items"] == [],
          "no hits")
 
     # 11. cross-country identifier overlap must not leak
@@ -123,16 +123,16 @@ def main():
     mst = con.execute("SELECT identifier_value FROM entity_identifiers "
                       "WHERE identifier_type='MST' LIMIT 1").fetchone()[0]
     case("11a. CN USCC queried in VN -> 0",
-         repo.search(con, uscc, country="VN") == [], uscc)
+         repo.search(con, uscc, country="VN")["items"] == [], uscc)
     case("11b. VN MST queried in CN -> 0",
-         repo.search(con, mst, country="CN") == [], mst)
+         repo.search(con, mst, country="CN")["items"] == [], mst)
 
     # 12. name-only search can never return verified_exact
     names = ["Công ty TNHH May mặc Hà Nội", "Cà phê Phương Nam", "Hải Phát",
              "Điện tử Yên Bái", "Gỗ Bình Dương"]
     bad = []
     for n in names:
-        for h in repo.search(con, n, limit=5):
+        for h in repo.search(con, n, limit=5)["items"]:
             if h["match_type"] == "verified_exact":
                 bad.append((n, h["uid"]))
     case("12. name search never yields verified_exact", not bad, str(bad[:3]))
