@@ -19,6 +19,7 @@
 
   /** Two-series area + line chart. */
   function flow(host, data, opts = {}) {
+    host.style.position = "relative";
     const w = host.clientWidth || 720, h = opts.height || 260;
     const pad = { t: 14, r: 12, b: 26, l: 44 };
     const iw = w - pad.l - pad.r, ih = h - pad.t - pad.b;
@@ -76,10 +77,15 @@
       const d = data[i];
       guide.style.display = "";
       guide.setAttribute("x1", x(i)); guide.setAttribute("x2", x(i));
-      tip.style.display = "block";
-      tip.style.left = Math.min(box.width - 170, Math.max(8, (x(i) / w) * box.width - 80)) + "px";
       tip.innerHTML = `<b>${d.month}</b><div>${opts.legendExport || "Export"} ${money(d.export)}</div>` +
         `<div>${opts.legendImport || "Import"} ${money(d.import)}</div>`;
+      tip.style.display = "block";
+      const tw = tip.offsetWidth, th = tip.offsetHeight;
+      const cx = (x(i) / w) * box.width;
+      const left = Math.max(8, Math.min(box.width - tw - 8, cx - tw / 2));
+      const top = Math.max(6, Math.min(box.height - th - 6, ev.clientY - box.top - th - 14));
+      tip.style.left = left + "px";
+      tip.style.top = top + "px";
     });
     svg.addEventListener("mouseleave", () => { guide.style.display = "none"; tip.style.display = "none"; });
   }
