@@ -202,6 +202,10 @@
   let ROUTE_SEQ = 0;
 function route(force) {
   const __seq = ++ROUTE_SEQ;
+  const __dr = document.querySelector(".drawer");
+  if (__dr) __dr.setAttribute("hidden", "");
+  const __mk = document.querySelector(".drawer-mask");
+  if (__mk) __mk.setAttribute("hidden", "");
     const page = currentPage();
     renderNav(page === "entity" ? "company" : page);
     const view = $("#view");
@@ -1219,7 +1223,15 @@ async function renderCompany(view, uid, __seqGuard) {
     view.innerHTML = `
       <div class="card"><div class="card-head"><div><h3>${esc(p.name_zh || p.name_en)}</h3><div class="sub">${esc(p.name_en || "")} · ${esc(p.country_code || "")} · ${esc(p.birth_year || "")}</div></div>
         <a class="link" href="#/companies">${esc(T("common.back"))}</a></div>
-        <div style="padding:10px 18px 16px"><dl class="kv"><dt>${esc(T("person.bio"))}</dt><dd>${esc(p.bio || "—")}</dd><dt>ID</dt><dd>${esc(p.person_uid)}</dd></dl></div></div>
+        <div style="padding:10px 18px 16px"><dl class="kv"><dt>${esc(T("person.bio"))}</dt><dd>${esc((d.extension && (d.extension.summary_zh || d.extension.summary_en)) || p.bio || "—")}</dd>
+          ${d.extension && d.extension.education ? `<dt>${esc(T("person.education"))}</dt><dd>${esc(d.extension.education)}</dd>` : ""}
+          ${d.extension && d.extension.birth_place ? `<dt>${esc(T("person.birth_place"))}</dt><dd>${esc(d.extension.birth_place)}</dd>` : ""}
+          ${d.extension && d.extension.nationality ? `<dt>${esc(T("person.nationality"))}</dt><dd>${esc(d.extension.nationality)}</dd>` : ""}
+          ${d.extension && d.extension.id_masked ? `<dt>${esc(T("person.id"))}</dt><dd>${esc(d.extension.id_masked)}</dd>` : ""}
+          ${d.extension && d.extension.risk_note ? `<dt>${esc(T("person.risk"))}</dt><dd><span class="badge warn">${esc(d.extension.risk_note)}</span></dd>` : ""}
+          <dt>ID</dt><dd>${esc(p.person_uid)}</dd></dl>
+          ${(d.extension && d.extension.career && d.extension.career.length) ? `<div style="margin-top:12px"><div class="sub" style="margin-bottom:6px">${esc(T("person.career"))}</div><ul style="margin:0;padding-left:16px">${d.extension.career.map((c) => `<li>${esc((c.from || "") + "–" + (c.to || ""))} · ${esc(c.org || "")} · ${esc(c.role || "")}</li>`).join("")}</ul></div>` : ""}
+        </div></div>
       <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("person.positions"))} · ${(d.positions || []).length}</h3></div></div>
         <table class="tbl"><thead><tr><th>${esc(T("companies.company"))}</th><th>${esc(T("off.role"))}</th><th>${esc(T("off.since"))}</th><th>${esc(T("off.until"))}</th></tr></thead><tbody>${rows || `<tr><td colspan="4"><div class="empty">—</div></td></tr>`}</tbody></table></div>
       <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("person.holdings"))} · ${(d.holdings || []).length}</h3></div></div>

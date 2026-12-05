@@ -2,11 +2,25 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 
 from gti import db
+
+
+def _detail_row(conn, sql, args):
+    row = conn.execute(sql, args).fetchone()
+    return dict(row) if row else None
+
+
+DETAIL_SOURCES = {
+    "ip": ("ip_detail", "ip_id", "ip_assets"),
+    "case": ("legal_case_detail", "case_id", "legal_cases"),
+    "penalty": ("penalty_detail", "penalty_id", "penalties"),
+    "license": ("license_detail", "license_id", "licenses"),
+}
 
 router = APIRouter()
 
@@ -200,7 +214,16 @@ def person(person_uid: str):
             "SELECT s.entity_id, e.uid, e.entity_name, e.display_name_en, s.share_pct, s.since, s.until "
             "FROM shareholders s JOIN entities e ON e.entity_id=s.entity_id WHERE s.holder_type='person' AND s.holder_uid=? ORDER BY s.share_pct DESC",
             (person_uid,)).fetchall()]
+        ext_row = _one(con, "SELECT summary_zh, summary_en, education_zh AS education, career_json, birth_place, nationality, id_masked, risk_note_zh AS risk_note FROM person_profile_ext WHERE person_uid=?", (person_uid,))
+        extension = None
+        if ext_row:
+            extension = dict(ext_row)
+            try:
+                extension["career"] = json.loads(extension.pop("career_json") or "[]")
+            except Exception:
+                extension["career"] = []
         return {"person": p, "positions": positions, "holdings": holdings,
+                "extension": extension,
                 "counts": {"positions": len(positions), "holdings": len(holdings)},
                 "sources": [{"source_id": "src_syn", "provenance": p.get("provenance"), "as_of": p.get("as_of")}]}
     finally:
@@ -438,3 +461,62 @@ def corporate_graph(uid: str, limit: int = 40, depth: int = 1):
                 "nodes": nodes, "edges": rows, "total": len(rows), "depth": dep}
     finally:
         con.close()
+
+
+@router.get("/entities/{uid}/profile-ext")
+def profile_ext(uid: str):
+    con = _con()
+    ent = _entity(con, uid)
+    row = _one(con, "SELECT * FROM entity_profile_ext WHERE entity_id=?", (ent["entity_id"],))
+    if not row:
+        raise HTTPException(status_code=404, detail="not_found")
+    row["milestones"] = json.loads(row.get("milestones") or "[]")
+    return {"entity": {k: ent.get(k) for k in ("uid", "entity_id", "name", "english_name", "country_code", "industry", "province")},
+            "profile": row, "sources": _sources([row])}
+
+
+@router.get("/ip/{ip_id}")
+def ip_detail(ip_id: str):
+    con = _con()
+    row = _one(con, "SELECT * FROM ip_detail WHERE ip_id=?", (ip_id,))
+    if not row:
+        raise HTTPException(status_code=404, detail="not_found")
+    base = _one(con, "SELECT * FROM ip_assets WHERE ip_id=?", (ip_id,))
+    ent = _one(con, "SELECT uid, entity_id, entity_name, display_name_en, country_code FROM entities WHERE entity_id=?", (base["entity_id"],))
+    row["inventors"] = [x for x in (row.get("inventors") or "").split("、") if x]
+    return {"asset": base, "detail": row, "entity": ent, "sources": _sources([row])}
+
+
+@router.get("/legal-cases/{case_id}")
+def legal_case_detail(case_id: str):
+    con = _con()
+    row = _one(con, "SELECT * FROM legal_case_detail WHERE case_id=?", (case_id,))
+    if not row:
+        raise HTTPException(status_code=404, detail="not_found")
+    base = _one(con, "SELECT * FROM legal_cases WHERE case_id=?", (case_id,))
+    parties = con.execute("SELECT party_role, party_name, party_uid FROM case_parties WHERE case_id=?", (case_id,)).fetchall()
+    ent = _one(con, "SELECT uid, entity_id, entity_name, display_name_en, country_code FROM entities WHERE entity_id=?", (base["entity_id"],))
+    return {"case": base, "detail": row, "parties": [dict(p) for p in parties], "entity": ent,
+            "sources": _sources([row])}
+
+
+@router.get("/penalties/{penalty_id}")
+def penalty_detail(penalty_id: str):
+    con = _con()
+    row = _one(con, "SELECT * FROM penalty_detail WHERE penalty_id=?", (penalty_id,))
+    if not row:
+        raise HTTPException(status_code=404, detail="not_found")
+    base = _one(con, "SELECT * FROM penalties WHERE penalty_id=?", (penalty_id,))
+    ent = _one(con, "SELECT uid, entity_id, entity_name, display_name_en, country_code FROM entities WHERE entity_id=?", (base["entity_id"],))
+    return {"penalty": base, "detail": row, "entity": ent, "sources": _sources([row])}
+
+
+@router.get("/licenses/{license_id}")
+def license_detail(license_id: str):
+    con = _con()
+    row = _one(con, "SELECT * FROM license_detail WHERE license_id=?", (license_id,))
+    if not row:
+        raise HTTPException(status_code=404, detail="not_found")
+    base = _one(con, "SELECT * FROM licenses WHERE license_id=?", (license_id,))
+    ent = _one(con, "SELECT uid, entity_id, entity_name, display_name_en, country_code FROM entities WHERE entity_id=?", (base["entity_id"],))
+    return {"license": base, "detail": row, "entity": ent, "sources": _sources([row])}

@@ -136,7 +136,23 @@
     const markets = ((rel && rel.markets) || []).slice(0, 5).map((m) =>
       `<div class="ev-row"><div class="ev-date"></div><div></div><div class="ev-type">${esc(document.documentElement.lang === "zh" ? (m.label || m.label_en) : (m.label_en || m.label || m.code))}</div><div class="ev-amt">${fmt(m.export_usd || m.company_export_usd || m.usd)}</div><div class="ev-status">${pct(m.share_pct)}</div></div>`).join("")
       || `<div class="empty">—</div>`;
+    const x = ((ctx && ctx.ext) || {}).profile || null;
+    const intro = x && (x.intro_zh || x.intro_en) ? `
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head"><div><h3>${esc(T("dx.intro"))}</h3><div class="sub">${esc((x.industry_zh || "") + (x.founded_year ? " · " + T("dx.founded") + " " + x.founded_year : ""))}</div></div></div>
+        <div style="padding:0 16px 16px">
+          <p style="margin:6px 0 12px;line-height:1.7">${esc(document.documentElement.lang === "zh" ? x.intro_zh : (x.intro_en || x.intro_zh))}</p>
+          <div class="mini-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+            <div><div class="k">${esc(T("dx.model"))}</div><div>${esc(x.business_model_zh || x.business_model_en || "—")}</div></div>
+            <div><div class="k">${esc(T("dx.customers"))}</div><div>${esc(x.customers_zh || x.customers_en || "—")}</div></div>
+            <div><div class="k">${esc(T("dx.certs"))}</div><div>${esc((x.certifications || []).join("、") || "—")}</div></div>
+          </div>
+          ${(x.milestones || []).length ? `<div style="margin-top:12px"><div class="k" style="font-size:11px;color:#6B7C8C;text-transform:uppercase;letter-spacing:.04em">${esc(T("dx.milestones"))}</div>
+            <ul style="margin:6px 0 0;padding-left:18px;line-height:1.9">${(x.milestones || []).map((m) => `<li><b>${esc(String(m.year || ""))}</b> ${esc((window.STATE && window.STATE.lang) === "zh" ? (m.zh || "") : (m.en || m.zh || ""))}</li>`).join("")}</ul></div>` : ""}
+        </div>
+      </div>` : "";
     return `
+      ${intro}
       <div class="kpi-strip">
         ${cell(T("kpi.export"), fmt(c.export_usd), T("kpi.scope_lifetime"))}
         ${cell(T("kpi.import"), fmt(c.import_usd), T("kpi.scope_lifetime"))}
@@ -281,11 +297,19 @@
       <tbody>${body || `<tr><td colspan="5" class="empty">${esc(T("pen.none"))}</td></tr>`}</tbody></table></div>`;
   }
 
-  function ipPane(ip) {
+  function cleanIpTitle(t) {
+  let x = String(t || "");
+  const pat = /^(本发明公开了一种|本发明公开了|外观设计|发明专利|实用新型|商标注册|软件著作权|软件|商标)+/;
+  for (let i = 0; i < 8; i += 1) x = x.replace(pat, "").trim();
+  x = x.replace(/(\s*·\s*(外观设计|发明专利|实用新型|商标|软件著作权))+$/, "").trim();
+  return x.replace(/\s+/g, " ");
+}
+
+function ipPane(ip) {
     const items = (ip && ip.items) || [];
     const body = items.map((x) => `<tr data-kind="ip" data-id="${esc(x.ip_id)}">
       <td><span class="badge">${esc(T("ip.type." + (x.ip_type || ""), {}) || x.ip_type || "—")}</span></td>
-      <td>${esc(x.title || "—")}</td><td class="mono">${esc(x.reg_no || "—")}</td>
+      <td>${esc(cleanIpTitle(x.title) || "—")}</td><td class="mono">${esc(x.reg_no || "—")}</td>
       <td>${esc(x.granted_at || x.filed_at || "—")}</td><td>${esc(T("ip.status." + (x.status || ""), {}) || x.status || "—")}</td></tr>`).join("");
     return `<div class="card"><div class="card-head"><div><h3>${esc(T("ip.title"))}</h3><div class="sub">${esc(T("ip.sub"))}</div></div></div>
       <table class="tbl"><thead><tr><th>${esc(T("ip.type"))}</th><th>${esc(T("ip.name"))}</th><th>${esc(T("ip.reg"))}</th><th>${esc(T("ip.date"))}</th><th>${esc(T("ip.status"))}</th></tr></thead>
@@ -382,9 +406,9 @@
     let { e, rel, ev, uid, t } = ctx;
     const api = window.GTI_API || ((p) => fetch("/v1" + p).then((r) => (r.ok ? r.json() : null)));
     let intel = null;
-    let reg = null, shs = null, off = null, grp = null, lic = null, lc = null, pen = null, ip = null, graph = null;
+    let reg = null, shs = null, off = null, grp = null, lic = null, lc = null, pen = null, ip = null, graph = null, ext = null;
     try {
-      const [a, b, c, d, f, g, h, i, j, k] = await Promise.all([
+      const [a, b, c, d, f, g, h, i, j, k, l] = await Promise.all([
         api("/entities/" + encodeURIComponent(uid) + "/registration"),
         api("/entities/" + encodeURIComponent(uid) + "/shareholders?size=20"),
         api("/entities/" + encodeURIComponent(uid) + "/officers?size=20"),
@@ -395,8 +419,9 @@
         api("/entities/" + encodeURIComponent(uid) + "/ip-assets?size=20"),
         api("/entities/" + encodeURIComponent(uid) + "/corporate-graph?limit=30"),
         api("/intelligence/" + encodeURIComponent(uid) + "?months=18"),
+        api("/entities/" + encodeURIComponent(uid) + "/profile-ext"),
       ]);
-      reg = a; shs = b; off = c; grp = d; lic = f; lc = g; pen = h; ip = i; graph = j; intel = k;
+      reg = a; shs = b; off = c; grp = d; lic = f; lc = g; pen = h; ip = i; graph = j; intel = k; ext = l;
     } catch (err) { /* panes fall back to empty */ }
 
     if (lc && lc.total) {
@@ -424,7 +449,7 @@
     const ind = document.createElement("section");
     ind.className = "ind";
     ind.id = "tab-overview";
-    ind.innerHTML = overviewPane(e, rel, ev, { reg: reg, shs: shs, off: off, lic: lic });
+    ind.innerHTML = overviewPane(e, rel, ev, { reg: reg, shs: shs, off: off, lic: lic, ext: ext });
 
     const regPane = document.createElement("section");
     regPane.className = "tab-pane";
@@ -520,7 +545,88 @@
       if (gn && gn.dataset.uid) { location.hash = "#/entity/" + gn.dataset.uid; return; }
       if (kind === "lic" && lic) {
         const l = (lic.items || []).find((x) => x.license_id === id);
-        if (l) drawer(T("lic.type." + l.license_type, {}) || l.license_type, kv([["No.", l.license_no], ["Authority", l.authority], ["Issued", l.issued_at], ["Expires", l.expires_at], ["Status", l.status], ["Scope", l.scope]]), { type: "licence" });
+        api("/licenses/" + encodeURIComponent(id)).then((r) => {
+          const d = (r && r.detail) || {};
+          drawer(T("lic.type." + (l || {}).license_type, {}) || (l || {}).license_type || T("lic.title"), kv([
+            [T("dx.lic.no"), (l || {}).license_no || "—"],
+            [T("dx.lic.authority"), (l || {}).authority || "—"],
+            [T("dx.lic.issued"), (l || {}).issued_at || "—"],
+            [T("dx.lic.expires"), (l || {}).expires_at || "—"],
+            [T("dx.lic.status"), (l || {}).status || "—"],
+            [T("dx.lic.level"), d.issuing_level || "—"],
+            [T("dx.lic.scope"), d.scope_detail_zh || (l || {}).scope || "—"],
+            [T("dx.lic.conditions"), d.conditions_zh || "—"],
+            [T("dx.lic.renewal"), d.renewal_note_zh || "—"],
+          ]), { type: "licence" });
+        });
+        return;
+      }
+      if (kind === "ip") {
+        api("/ip/" + encodeURIComponent(id)).then((r) => {
+          const a = (r && r.asset) || {}, d = (r && r.detail) || {};
+          const zh = document.documentElement.lang === "zh";
+          const rows = [
+            [T("dx.ip.type"), T("ip.type." + (a.ip_type || ""), {}) || a.ip_type || "—"],
+            [T("dx.ip.reg"), a.reg_no || "—"],
+            [T("dx.ip.status"), T("ip.status." + (a.status || ""), {}) || a.status || "—"],
+            [T("dx.ip.app"), d.app_no || "—"],
+            [T("dx.ip.pub"), d.pub_no || "—"],
+            [T("dx.ip.pubdate"), d.pub_date || "—"],
+            [T("dx.ip.expire"), d.expire_date || "—"],
+            [T("dx.ip.inventors"), (d.inventors || []).join("、") || "—"],
+            [T("dx.ip.ipc"), d.ipc_class || "—"],
+            [T("dx.ip.legal"), d.legal_status_zh || "—"],
+          ];
+          if (a.ip_type === "trademark") {
+            rows.push([T("dx.ip.classes"), (d.trademark_classes || []).join(", ") || "—"]);
+            rows.push([T("dx.ip.goods"), d.goods_zh || "—"]);
+          }
+          if (a.ip_type === "design") rows.push([T("dx.ip.design"), d.design_desc_zh || "—"]);
+          if (a.ip_type === "software") rows.push([T("dx.ip.version"), d.software_version || "—"]);
+          const body = `<div style="line-height:1.75">
+            <div style="font-size:11px;color:#6B7C8C;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">${esc(T("dx.ip.abstract"))}</div>
+            <p style="margin:0 0 12px">${esc(zh ? (d.abstract_zh || "—") : (d.abstract_en || d.abstract_zh || "—"))}</p>
+            ${(a.ip_type === "patent" || d.claim_1_zh) ? `<div style="font-size:11px;color:#6B7C8C;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">${esc(T("dx.ip.claims"))} · ${esc(String(d.claims_n || 0))}</div>
+              <p style="margin:0 0 12px;padding:10px;background:#F7F9FB;border-radius:8px">${esc(d.claim_1_zh || "—")}</p>` : ""}
+            <table style="width:100%;border-collapse:collapse">${rows.map(([k, v]) => `<tr><td style="padding:5px 0;color:#6B7C8C;width:120px">${esc(k)}</td><td>${esc(String(v))}</td></tr>`).join("")}</table>
+          </div>`;
+          drawer(cleanIpTitle(a.title) || T("ip.title"), body, { type: "ip" });
+        });
+        return;
+      }
+      if (kind === "case") {
+        api("/legal-cases/" + encodeURIComponent(id)).then((r) => {
+          const c = (r && r.case) || {}, d = (r && r.detail) || {};
+          const body = `<div style="line-height:1.75">
+            <p style="margin:0 0 10px"><b>${esc(T("dx.case.facts"))}</b><br>${esc(d.facts_zh || "—")}</p>
+            <p style="margin:0 0 10px"><b>${esc(T("dx.case.claim"))}</b><br>${esc(d.claim_zh || "—")}</p>
+            <p style="margin:0 0 10px"><b>${esc(T("dx.case.judgment"))}</b><br>${esc(d.judgment_zh || c.result || "—")}</p>
+            <table style="width:100%;border-collapse:collapse">${[
+              [T("dx.case.no"), c.case_no], [T("dx.case.cause"), c.cause], [T("dx.case.role"), T("lc.role." + (c.role || ""), {}) || c.role],
+              [T("dx.case.court"), c.court], [T("dx.case.filed"), c.filed_at], [T("dx.case.closed"), c.closed_at || "—"],
+              [T("dx.case.judge"), d.judge || "—"], [T("dx.case.hearing"), d.hearing_date || "—"],
+              [T("dx.case.appeal"), d.appeal_status || "—"], [T("dx.case.amount"), c.amount_usd ? fmt(c.amount_usd) : "—"],
+            ].map(([k, v]) => `<tr><td style="padding:5px 0;color:#6B7C8C;width:120px">${esc(k)}</td><td>${esc(String(v || "—"))}</td></tr>`).join("")}</table>
+          </div>`;
+          drawer((c.cause || T("lc.title")) + " · " + (c.case_no || ""), body, { type: "case" });
+        });
+        return;
+      }
+      if (kind === "pen") {
+        api("/penalties/" + encodeURIComponent(id)).then((r) => {
+          const p = (r && r.penalty) || {}, d = (r && r.detail) || {};
+          const body = `<div style="line-height:1.75">
+            <p style="margin:0 0 10px"><b>${esc(T("dx.pen.basis"))}</b><br>${esc(d.legal_basis_zh || "—")}</p>
+            <p style="margin:0 0 10px"><b>${esc(T("dx.pen.rect"))}</b><br>${esc(d.rectification_zh || "—")}</p>
+            <table style="width:100%;border-collapse:collapse">${[
+              [T("pen.authority"), p.authority], [T("pen.reason"), p.reason], [T("pen.type"), p.penalty_type],
+              [T("pen.amount"), p.amount_usd ? fmt(p.amount_usd) : "—"], [T("pen.decided"), p.decided_at],
+              [T("dx.pen.payment"), d.payment_status || "—"], [T("dx.pen.level"), d.authority_level || "—"],
+            ].map(([k, v]) => `<tr><td style="padding:5px 0;color:#6B7C8C;width:120px">${esc(k)}</td><td>${esc(String(v || "—"))}</td></tr>`).join("")}</table>
+          </div>`;
+          drawer(p.reason || T("pen.title"), body, { type: "penalty" });
+        });
+        return;
       }
     });
   }
