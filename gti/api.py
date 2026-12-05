@@ -174,8 +174,8 @@ def v1_search(q: str = Query(..., min_length=1),
 
 @router.get("/entities")
 def v1_entities(q: str = "", country: str | None = "VN", industry: str | None = None,
-                sort: str = "trade", limit: int = Query(25, ge=1, le=200),
-                offset: int = Query(0, ge=0)):
+                market: str | None = None, sort: str = "trade",
+                limit: int = Query(25, ge=1, le=200), offset: int = Query(0, ge=0)):
     """Paged company directory (filters are exact; use /entities/search for fuzzy matching)."""
     if country and country.upper() not in ("ALL", "GLOBAL"):
         _require_country(country)
@@ -185,6 +185,7 @@ def v1_entities(q: str = "", country: str | None = "VN", industry: str | None = 
     con = _conn()
     try:
         return repo.list_entities(con, q=q or None, country=country, industry=industry,
+                                  market=(market or "").upper() or None,
                                   sort=sort, limit=limit, offset=offset)
     finally:
         con.close()

@@ -343,7 +343,7 @@ _LIST_SORTS = {
 }
 
 
-def list_entities(conn, q=None, country=None, industry=None, sort="trade", limit=25, offset=0):
+def list_entities(conn, q=None, country=None, industry=None, market=None, sort="trade", limit=25, offset=0):
     """Paged entity listing for the company directory (no scoring, exact filters)."""
     where, params = [], []
     if country:
@@ -356,8 +356,14 @@ def list_entities(conn, q=None, country=None, industry=None, sort="trade", limit
                      "OR lower(COALESCE(e.english_name,'')) LIKE ? OR lower(COALESCE(e.short_name,'')) LIKE ? "
                      "OR e.entity_id LIKE ? OR e.uid LIKE ?)")
         params.extend([like, like, like, like, "%" + q.strip() + "%", "%" + q.strip() + "%"])
+    if market:
+        where.append("e.entity_id IN (SELECT entity_id FROM trade_records "
+                     "WHERE partner_country = ? AND lower(direction) IN ('e','export'))")
+        params.append(market.upper())
     clause = ("WHERE " + " AND ".join(where)) if where else ""
     order = _LIST_SORTS.get(sort, _LIST_SORTS["trade"])
+    if market and sort == "trade":
+        order = "market_usd DESC NULLS LAST, trade_usd DESC"
 
     cte = """
         WITH t AS (
@@ -380,7 +386,10 @@ def list_entities(conn, q=None, country=None, industry=None, sort="trade", limit
                COALESCE(t.trade_usd, 0) AS trade_usd,
                COALESCE(t.export_usd, 0) AS export_usd,
                COALESCE(t.months, 0) AS months,
-               t.first_month, t.last_month
+               t.first_month, t.last_month,
+               (SELECT SUM(COALESCE(amount_usd,0)) FROM trade_records
+                 WHERE entity_id = e.entity_id AND partner_country = ?
+                   AND lower(direction) IN ('e','export')) AS market_usd
           FROM entities e
           LEFT JOIN t ON t.entity_id = e.entity_id
           LEFT JOIN industries i ON i.industry = e.industry
@@ -388,7 +397,7 @@ def list_entities(conn, q=None, country=None, industry=None, sort="trade", limit
          ORDER BY {order}
          LIMIT ? OFFSET ?
         """,
-        params + [int(limit), int(offset)],
+        [str(market).upper() if market else ""] + params + [int(limit), int(offset)],
     ).fetchall()
 
     facets = {

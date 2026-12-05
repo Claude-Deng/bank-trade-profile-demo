@@ -636,3 +636,20 @@ th{position:sticky;top:0;z-index:2}
 @supports not ((-webkit-background-clip: text) or (background-clip: text)){
   .bk-val{color:#fff;background:none;-webkit-text-fill-color:#fff}
 }
+
+/* ===== market drill (map click) ===== */
+.chip-btn{height:28px;padding:0 11px;border-radius:999px;border:1px solid #CBDCEC;background:#F1F7FC;
+  color:#1B4E77;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.chip-btn:hover{background:#E3EFF9;border-color:#A9C9E2}
+.dot.on{stroke:#fff;stroke-width:2.4}
+.dot-sel{fill:none;stroke:#E07A3F;stroke-width:1.6;stroke-dasharray:3 3;opacity:.9}
+.arc.sel{stroke:#F2A15F}
+.mk-list{display:flex;flex-direction:column}
+.mk-item{display:flex;align-items:center;gap:14px;padding:11px 4px;border:0;border-bottom:1px solid #EEF4F9;
+  background:transparent;text-align:left;cursor:pointer}
+.mk-item:last-child{border-bottom:0}
+.mk-item:hover{background:#F7FBFF}
+.mk-nm{flex:1;min-width:0;font-size:13.5px;font-weight:600;color:#122C43;display:flex;flex-direction:column;gap:2px}
+.mk-en{font-size:11px;font-weight:400;color:#7E93A6}
+.mk-val{font-size:13.5px;font-weight:700;color:#0F4C78;font-variant-numeric:tabular-nums}
+.mk-go{color:#9DB3C6;font-size:14px}

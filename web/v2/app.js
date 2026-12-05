@@ -20,7 +20,12 @@
   const money2 = (v) => (v == null ? "—" : "$" + Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 }));
   const num = (v) => (v == null ? "—" : Number(v).toLocaleString("en-US"));
   const pct = (v) => (v == null ? "—" : Number(v).toFixed(1) + "%");
-  const label = (o) => (state.lang === "zh" ? o.label : state.lang === "vi" ? (o.label_vi || o.label_en) : (o.label_en || o.label));
+  const label = (o) => {
+    const t = state.lang === "zh" ? (o.label || o.label_en) : state.lang === "vi" ? (o.label_vi || o.label_en || o.label) : (o.label_en || o.label);
+    if (t) return t;
+    const code = o.hs_chapter || o.code || o.country_code;
+    return code ? (o.hs_chapter ? "HS " + code : code) : "—";
+  };
 
   async function get(path) {
     const res = await fetch(API + path, { headers: { Accept: "application/json" } });
@@ -250,6 +255,33 @@
     });
   }
 
+
+  async function loadMarketEntities(code, scope) {
+    const host = $("#market-list");
+    if (!host) return;
+    try {
+      const q = "/entities?country=" + encodeURIComponent(scope) + "&market=" + encodeURIComponent(code) +
+                "&sort=trade&limit=6";
+      const res = await get(q);
+      if (!res.items || !res.items.length) {
+        host.innerHTML = `<div class="empty">${esc(T("dash.market.empty"))}</div>`;
+        return;
+      }
+      host.innerHTML = `<div class="mk-list">${res.items.map((r) => `
+        <button class="mk-item" data-uid="${esc(r.uid)}">
+          <span class="mk-nm">${esc(r.entity_name)}<span class="mk-en">${esc(r.english_name || "")}</span></span>
+          <span class="mk-val">${esc(money(r.market_usd || 0))}</span>
+          <span class="mk-go">→</span>
+        </button>`).join("")}</div>
+        <div class="note">${esc(T("dash.market.note", { n: num(res.total) }))}</div>`;
+      host.querySelectorAll(".mk-item").forEach((b) => {
+        b.addEventListener("click", () => { location.hash = "#/entity/" + b.dataset.uid; });
+      });
+    } catch (err) {
+      host.innerHTML = `<div class="empty">${esc(String(err.message || err))}</div>`;
+    }
+  }
+
   async function renderDashboard(view) {
     const d0 = state._lastDash || null;
     view.innerHTML = `
@@ -294,6 +326,8 @@
       return;
     }
     state._lastDash = d;
+    const market = state.dashMarket && d.by_country.some((x) => x.code === state.dashMarket) ? state.dashMarket : null;
+    state.dashMarket = market;
     const sn = $("#scope-note");
     if (sn) sn.textContent = T("dash.scope.note", { n: num(d.global_totals.entities) });
     document.querySelectorAll(".scope-btn").forEach((b) => {
@@ -338,12 +372,13 @@
       <div class="grid g-2-1" style="margin-bottom:14px">
         <div class="card">
           <div class="card-head"><div><h3>${esc(T("dash.partners"))}</h3>
-            <div class="sub">${esc(T("dash.partners.sub"))}</div></div></div>
+            <div class="sub">${esc(T("dash.partners.sub"))}</div></div>
+            ${market ? `<button class="chip-btn" id="market-clear">${esc(T("dash.market.clear", { c: market }))} ✕</button>` : ""}</div>
           <table><thead><tr>
             <th>${esc(T("common.country"))}</th><th class="num">${esc(T("common.value"))}</th>
             <th class="num">${esc(T("common.share"))}</th><th class="num">${esc(T("common.records"))}</th>
           </tr></thead><tbody>
-            ${d.by_country.slice(0, 9).map((r) => `<tr>
+            ${(market ? d.by_country.filter((r) => r.code === market) : d.by_country.slice(0, 9)).map((r) => `<tr>
               <td class="name">${esc(label(r))}</td>
               <td class="num">${esc(money(r.usd))}</td>
               <td class="num">${esc(pct(r.share_pct))}</td>
@@ -356,6 +391,12 @@
           <div class="bars" id="sectors"></div>
         </div>
       </div>
+      ${market ? `<div class="card" style="margin-bottom:14px" id="market-card">
+        <div class="card-head"><div><h3>${esc(T("dash.market.entities", { c: market }))}</h3>
+          <div class="sub">${esc(T("dash.market.entities.sub"))}</div></div>
+          <button class="chip-btn" id="market-clear2">${esc(T("dash.market.clear", { c: market }))} ✕</button></div>
+        <div id="market-list"><div class="empty">${esc(T("common.loading"))}</div></div>
+      </div>` : ""}
       <div class="card" style="margin-bottom:14px">
         <div class="card-head"><div><h3>${esc(T("dash.featured"))}</h3>
           <div class="sub">${esc(T("dash.featured.sub"))}</div></div>
@@ -373,6 +414,11 @@
       </div>`;
 
     $("#all-companies").addEventListener("click", () => { location.hash = "#/companies"; });
+    ["#market-clear", "#market-clear2"].forEach((sel) => {
+      const b = $(sel);
+      if (b) b.addEventListener("click", () => { state.dashMarket = null; route(); });
+    });
+    if (market) loadMarketEntities(market, d.scope || "VN");
     $$("#featured .card", $("#dash-body")).length; // noop
 
     $("#featured").innerHTML = (d.featured || []).map((f) => `
@@ -394,6 +440,11 @@
     Charts.map($("#map"), d.by_country.slice(0, 10), {
       positions: POS, height: 300, labelTop: 7,
       origin: d.scope === "GLOBAL" ? null : (d.scope || "VN"),
+      selected: market,
+      onSelect: (code) => {
+        state.dashMarket = state.dashMarket === code ? null : code;
+        route();
+      },
     });
     const mapNote = document.createElement("div");
     mapNote.className = "note";

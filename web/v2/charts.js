@@ -189,6 +189,7 @@ function map(host, rows, opts = {}) {
   const o = originPos ? proj(originPos[0], originPos[1]) : null;
   const arcs = el("g", { class: "arc-layer" });
   const dots = el("g", { class: "dot-layer" });
+  const sel = opts.selected || null;
   const labels = [];
   const placed = [];
 
@@ -206,10 +207,10 @@ function map(host, rows, opts = {}) {
       const cy = (o[1] + y) / 2 + (dx / dist) * lift;
       const d = "M" + o[0].toFixed(1) + " " + o[1].toFixed(1) + "Q" + cx.toFixed(1) + " " + cy.toFixed(1) +
         " " + x.toFixed(1) + " " + y.toFixed(1);
-      const wgt = (1.0 + 2.4 * Math.sqrt(weight)).toFixed(2);
+      const wgt = (1.0 + 2.4 * Math.sqrt(weight) + (sel === r.code ? 1.8 : 0)).toFixed(2);
       arcs.appendChild(el("path", {
-        d, class: "arc", "stroke-width": wgt,
-        style: "opacity:" + (0.32 + 0.42 * Math.sqrt(weight)).toFixed(2),
+        d, class: "arc" + (sel === r.code ? " sel" : ""), "stroke-width": wgt,
+        style: "opacity:" + (sel === r.code ? 1 : 0.32 + 0.42 * Math.sqrt(weight)).toFixed(2),
       }));
       arcs.appendChild(el("path", {
         d, class: "arc arc-flow", "pathLength": 100, "stroke-width": wgt,
@@ -218,12 +219,15 @@ function map(host, rows, opts = {}) {
     }
 
     const rad = 2.2 + 7 * Math.sqrt(weight);
+    if (sel === r.code) dots.appendChild(el("circle", { cx: x, cy: y, r: rad + 10, class: "dot-sel" }));
     dots.appendChild(el("circle", { cx: x, cy: y, r: rad + 4.5, class: "dot-halo" }));
     dots.appendChild(el("circle", {
       cx: x, cy: y, r: Math.max(3.2, rad), class: "dot-ping",
       style: "animation-delay:" + (idx * 0.35).toFixed(2) + "s",
     }));
-    const dot = el("circle", { cx: x, cy: y, r: rad, class: "dot" });
+    const dot = el("circle", { cx: x, cy: y, r: rad, class: "dot" + (sel === r.code ? " on" : "") });
+    dot.style.cursor = "pointer";
+    dot.addEventListener("click", () => { if (opts.onSelect) opts.onSelect(r.code); });
     const tt = document.createElementNS("http://www.w3.org/2000/svg", "title");
     tt.textContent = (r.label || r.code) + " · " + (r.value != null ? Math.round(r.value).toLocaleString("en-US") : "");
     dot.appendChild(tt);
