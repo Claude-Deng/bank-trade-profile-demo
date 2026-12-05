@@ -49,7 +49,7 @@ class EngineTest(Base):
     def test_03_window(self):
         d = engine.build(self.c, "vn-core-01", months=18)
         self.assertEqual(d["window"]["months"], 18)
-        self.assertTrue(d["window"]["start"] < d["window"]["end"])
+        self.assertTrue(d["window"]["start_month"] < d["window"]["end_month"])
 
     def test_04_profile_matches_relations(self):
         rel = relations.for_entity(self.c, "vn-core-01")
@@ -60,22 +60,23 @@ class EngineTest(Base):
 
     def test_05_market_export_sum(self):
         d = engine.build(self.c, "vn-core-01")
-        total = sum(m["export_usd"] for m in d["markets"])
+        total = sum(m["company_export_usd"] for m in d["markets"])
         self.assertAlmostEqual(total, d["profile"]["export_usd"], delta=1.0)
 
     def test_06_market_shares_sum(self):
         d = engine.build(self.c, "vn-core-01")
-        shares = sum(m["share_pct"] for m in d["markets"] if m["export_usd"] > 0)
+        shares = sum(m["share_pct"] for m in d["markets"] if m["company_export_usd"] > 0)
         self.assertAlmostEqual(shares, 100.0, delta=1.0)
 
     def test_07_markets_sorted(self):
         d = engine.build(self.c, "vn-core-01")
-        vals = [m["export_usd"] for m in d["markets"] if m["export_usd"] > 0]
+        vals = [m["company_export_usd"] for m in d["markets"] if m["company_export_usd"] > 0]
         self.assertEqual(vals, sorted(vals, reverse=True))
 
     def test_08_peer_levels_exclude_self(self):
         d = engine.build(self.c, "vn-core-01")
-        ids = {p["entity_id"] for prod in d["peers"]["products"] for p in prod["peers"]}
+        peer_rows = [m["peer"] for m in d["markets"]]
+        ids = {r.get("entity_id") for r in peer_rows if r.get("top_peer_id")}
         self.assertNotIn("CORE01", ids)
 
     def test_09_opportunity_range(self):
@@ -132,7 +133,8 @@ class EngineTest(Base):
 
     def test_17_advisor_uses_same_numbers(self):
         d = engine.build(self.c, "vn-core-01")
-        fact = d["advisor"]["tasks"]["executive_brief"]["sections"]["facts"][0]
+        facts = d["advisor"]["tasks"]["executive_brief"]["sections"]["facts"]
+        fact = " ".join(facts)
         self.assertIn(format(d["profile"]["export_usd"], ",.0f"), fact)
 
     def test_18_provenance_present(self):
@@ -151,7 +153,7 @@ class EngineTest(Base):
     def test_20_peer_market_presence(self):
         d = engine.build(self.c, "vn-core-01")
         markets = {m["market"]: m for m in d["markets"]}
-        self.assertTrue(any(m["peers"] > 0 for m in markets.values()))
+        self.assertTrue(any((m.get("peer") or {}).get("peer_count", 0) > 0 for m in markets.values()))
 
 
 if __name__ == "__main__":

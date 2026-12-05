@@ -354,17 +354,19 @@ def opportunities_v2(uid: str, months: int = 18):
 
 
 @router.get("/intelligence/{uid}")
-def intelligence(uid: str, months: int = Query(18, ge=6, le=36), country: str | None = None):
-    from gti.engines import engine
+def intelligence(uid: str, months: int = Query(18), country: str | None = None):
+    from gti.engines import engine, windows
+    if months not in windows.SUPPORTED_MONTHS:
+        raise HTTPException(status_code=400,
+                            detail={"error": "unsupported_window",
+                                    "supported": list(windows.SUPPORTED_MONTHS)})
     conn = db.connect()
     try:
-        data = engine.build(conn, uid, months=months)
+        data = engine.build(conn, uid, months=months, country=country)
     finally:
         conn.close()
     if not data:
         raise HTTPException(status_code=404, detail="entity not found")
-    if country:
-        data["context"]["reporting_country"] = country.upper()
     return data
 
 
