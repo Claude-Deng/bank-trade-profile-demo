@@ -1218,7 +1218,14 @@
         <td class="num">${esc(money(m.peer_usd))}</td>
         <td class="num">${m.demand_usd ? esc(money(m.demand_usd)) : "—"}</td>
       </tr>`).join("");
-    const oppRows = (opp.opportunities || []).slice(0, 5).map((o) => `<tr>
+    const _seenOpp = new Set();
+    const _uniqOpp = (opp.opportunities || []).filter((o) => {
+      const k = (o.opportunity_type || "") + "|" + (o.target_market || "");
+      if (_seenOpp.has(k)) return false;
+      _seenOpp.add(k);
+      return true;
+    });
+    const oppRows = _uniqOpp.slice(0, 5).map((o) => `<tr>
         <td>${esc(T("opp6.type." + o.opportunity_type))}</td>
         <td>${esc(o.target_market || "—")}</td>
         <td class="num">${esc(o.opportunity_score)}</td>
@@ -1233,7 +1240,7 @@
       <div class="card">
         <div class="card-head"><div><h3>${esc(T("mi.title"))}</h3>
           <div class="sub">${esc(T("mi.sub"))}</div></div>
-          <span class="mute">${esc(T("mi.window", { n: peers.window_months }))}</span></div>
+          <span class="mute">${esc(T("mi.window", { n: (peers.window && peers.window.months) || peers.window_months || 18 }))}</span></div>
         <div class="table-wrap"><table><thead><tr>
           <th>HS6</th><th>${esc(T("mi.own"))}</th><th>${esc(T("mi.peer_hs6"))}</th><th>HS4</th><th>HS2</th><th>${esc(T("mi.industry"))}</th>
         </tr></thead><tbody>${prods}</tbody></table></div>
