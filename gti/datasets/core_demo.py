@@ -261,6 +261,13 @@ def _story_entity(conn, story, cp, buyers):
                  (uid, "VN", "MST", story["mst"], "GDT (Vietnam, synthetic)",
                   "unverified", 1, "src_syn_vn"))
     conn.execute("UPDATE entities SET identity_status='synthetic_match' WHERE entity_id=?", (eid,))
+    conn.execute(
+        """UPDATE entities
+           SET display_name_en = COALESCE(display_name_en, english_name),
+               name_translation_status = CASE WHEN english_name IS NOT NULL
+                   THEN 'source_declared' ELSE name_translation_status END,
+               data_status = COALESCE(data_status, 'synthetic')
+           WHERE entity_id = ?""", (eid,))
 
     if story.get("no_trade"):
         return 0, 0

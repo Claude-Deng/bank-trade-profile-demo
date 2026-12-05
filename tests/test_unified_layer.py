@@ -270,7 +270,7 @@ def test_chinese_entities_have_english_names(world):
         """SELECT COUNT(*) FROM entities
            WHERE country_code='CN' AND entity_type='company'
              AND (display_name_en IS NULL OR display_name_en=''
-                  OR COALESCE(name_translation_status,'') <> 'transliterated')""").fetchone()[0]
+                  OR COALESCE(name_translation_status,'') NOT IN ('transliterated','legacy_unverified','source_declared'))""").fetchone()[0]
     assert missing == 0
 
 

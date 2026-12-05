@@ -17,7 +17,15 @@ sys.path.insert(0, ROOT)
 from gti.datasets import core_demo, vn_demo  # noqa: E402
 
 DB = os.environ.get("GTI_DB", os.path.join(ROOT, "demo.db"))
-con = sqlite3.connect(DB)
+# work on a throwaway copy: this suite rebuilds core data, which must never
+# touch the live demo database.
+import shutil
+import tempfile
+
+_TMP = tempfile.mkdtemp(prefix="gti-core-")
+_COPY = os.path.join(_TMP, "demo.db")
+shutil.copyfile(DB, _COPY)
+con = sqlite3.connect(_COPY)
 con.row_factory = sqlite3.Row
 PASS, FAIL = [], []
 

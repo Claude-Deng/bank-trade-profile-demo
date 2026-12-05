@@ -89,25 +89,59 @@ def monthly(conn, eid: str):
              "import_usd": round(r["import_usd"] or 0, 2), "records": r["records"]} for r in rows]
 
 
-def provenance(conn, eid: str):
-    """How much of the six-digit HS detail is real, and where the rates come from."""
+def provenance(conn, entity_id):
+    """How much of this entity's trade and identity is actually evidenced."""
+    ent = conn.execute(
+        """SELECT uid, entity_id FROM entities WHERE uid = ? OR entity_id = ? LIMIT 1""",
+        (entity_id, entity_id)).fetchone()
+    if ent is None:
+        return {}
+
     row = conn.execute(
-        f"""SELECT COUNT(*) AS rows_total,
-                   SUM(CASE WHEN hs_code_status = 'synthetic_inferred' THEN 1 ELSE 0 END) AS hs_synthetic,
-                   SUM(CASE WHEN hs_code_status = 'source_verified' THEN 1 ELSE 0 END) AS hs_verified,
-                   SUM(CASE WHEN COALESCE(hs_code_status,'unknown') = 'unknown' THEN 1 ELSE 0 END) AS hs_unknown,
-                   SUM(CASE WHEN fx_rate_source = 'implied_monthly' THEN 1 ELSE 0 END) AS fx_implied
-            FROM trade_records t WHERE t.entity_id = ? AND {VALID_SQL}""", (eid,)).fetchone()
-    total = row["rows_total"] or 0
-    hs_syn = row["hs_synthetic"] or 0
+        """SELECT
+             COUNT(*) AS trade_rows,
+             SUM(CASE WHEN t.hs_code_status = 'source_verified' THEN 1 ELSE 0 END) AS hs_verified,
+             SUM(CASE WHEN t.hs_code_status = 'synthetic_inferred' THEN 1 ELSE 0 END) AS hs_synthetic,
+             SUM(CASE WHEN t.hs_code_status = 'unknown' OR t.hs_code_status IS NULL THEN 1 ELSE 0 END) AS hs_unknown,
+             SUM(CASE WHEN t.hs_code_status = 'transformed' THEN 1 ELSE 0 END) AS hs_transformed,
+             SUM(CASE WHEN t.fx_rate_source = 'implied_monthly' THEN 1 ELSE 0 END) AS fx_implied,
+             SUM(CASE WHEN t.original_hs_code IS NOT NULL AND t.original_hs_code <> '' THEN 1 ELSE 0 END) AS hs_with_original
+           FROM trade_records t
+           WHERE t.entity_id = ?""", (ent["entity_id"],)).fetchone()
+
+    total = int(row["trade_rows"] or 0)
+    verified = int(row["hs_verified"] or 0)
+    synthetic = int(row["hs_synthetic"] or 0)
+    unknown = int(row["hs_unknown"] or 0)
+    transformed = int(row["hs_transformed"] or 0)
+
+    ident = conn.execute(
+        """SELECT verification_status, COUNT(*) AS n
+           FROM entity_identifiers WHERE entity_uid = ?
+           GROUP BY verification_status""", (ent["uid"],)).fetchall()
+    ident_counts = {r["verification_status"] or "unknown": int(r["n"]) for r in ident}
+    ident_total = sum(ident_counts.values())
+    verified_ident = int(ident_counts.get("verified", 0))
+
+    share = lambda n: round(100.0 * n / total, 1) if total else 0.0
     return {
         "trade_rows": total,
-        "hs_synthetic_rows": hs_syn,
-        "hs_verified_rows": row["hs_verified"] or 0,
-        "hs_unknown_rows": row["hs_unknown"] or 0,
-        "hs_synthetic_share_pct": round(100.0 * hs_syn / total, 1) if total else 0.0,
-        "hs_granularity": "6-digit (simulated)" if hs_syn else "6-digit",
-        "fx_implied_rows": row["fx_implied"] or 0,
+        "hs_verified_rows": verified,
+        "hs_synthetic_rows": synthetic,
+        "hs_unknown_rows": unknown,
+        "hs_transformed_rows": transformed,
+        "hs_with_original_code": int(row["hs_with_original"] or 0),
+        "hs_verified_share_pct": share(verified),
+        "hs_synthetic_share_pct": share(synthetic),
+        "hs_unknown_share_pct": share(unknown),
+        "hs_evidence_coverage_pct": share(verified + transformed),
+        "hs_granularity": "6-digit (simulated)" if total and synthetic == total else (
+            "6-digit (mixed)" if synthetic else ("no trade" if not total else "6-digit")),
+        "fx_implied_rows": int(row["fx_implied"] or 0),
+        "identity_status_counts": ident_counts,
+        "identity_verified_rows": verified_ident,
+        "identity_other_rows": max(0, ident_total - verified_ident),
+        "identity_coverage_pct": round(100.0 * verified_ident / ident_total, 1) if ident_total else 0.0,
     }
 
 
@@ -423,7 +457,9 @@ def for_entity(conn: sqlite3.Connection, uid: str) -> dict:
 
     every_market = markets_all(conn, eid)
     all_markets = [m for m in every_market if m["export_usd"] > 0]
-    top_markets = all_markets[:MAX_MARKETS]
+    # every market is returned so the partner list reconciles with the export
+    # total; callers that only want a short list can slice it themselves.
+    top_markets = all_markets
 
     evidence = buyer_evidence(conn, eid)
     ev_by_market = {m["market"]: m for m in evidence["markets"]}

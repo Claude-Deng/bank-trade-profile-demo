@@ -1,6 +1,7 @@
 /* GTI Demo 1.0 — dictionary. English is the demo default. */
 window.I18N = {
   en: {
+    "company.kpi.no_rel": "No relationship records",
     "company.products.simulated": "Demo simulated classification — HS codes are inferred, not declared.",
     "company.products.partial": "{pct} of rows use simulated HS codes.",
     "prov.hs": "HS {value}",
@@ -323,6 +324,7 @@ window.I18N = {
     "action.supplier_substitution": "Quote {n} potential alternative suppliers and compare landed cost before switching.",
     "gap.supplier_terms": "No price, lead time or contract terms for either supplier.",},
   vi: {
+    "company.kpi.no_rel": "Không có dữ liệu quan hệ",
     "company.products.simulated": "Phân loại mô phỏng — mã HS được suy ra, không phải khai báo.",
     "company.products.partial": "{pct} số dòng dùng mã HS mô phỏng.",
     "prov.hs": "HS {value}",
@@ -644,6 +646,7 @@ window.I18N = {
     "action.supplier_substitution": "Lấy báo giá {n} nhà cung cấp thay thế và so sánh chi phí đến nơi trước khi chuyển.",
     "gap.supplier_terms": "Không có giá, thời gian giao hay điều khoản hợp đồng của cả hai bên.",},
   zh: {
+    "company.kpi.no_rel": "暂无关系数据",
     "company.products.simulated": "演示模拟归类——HS 编码为推断值，非申报值。",
     "company.products.partial": "{pct} 的行使用模拟 HS 编码。",
     "prov.hs": "HS {value}",

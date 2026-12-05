@@ -76,7 +76,12 @@ def _expand_short(conn) -> int:
 
 
 def _hs(conn) -> dict:
-    """Label every six-digit code with where it came from."""
+    """Label HS codes with what we actually know about them.
+
+    A code is only "source_verified" when the dataset carries an explicit
+    source record for it.  Nothing is inferred from country code, length or
+    field completeness.
+    """
     expanded = _expand_short(conn)
     rows = conn.execute(
         """SELECT rowid AS rid, record_id, country_code, hs_code, hs_chapter, hs_version
@@ -94,12 +99,11 @@ def _hs(conn) -> dict:
             else:
                 original, method = code[:4], "deterministic_allocation_from_heading"
             updates.append((original, "synthetic_inferred", method, 0.0, r["rid"]))
-        elif len(code) == 4:
-            updates.append((code, "source_verified" if r["country_code"] != "VN" else "unknown",
-                            "heading_as_published", 1.0, r["rid"]))
         else:
-            updates.append((code, "source_verified" if r["country_code"] != "VN" else "unknown",
-                            "chapter_as_published", 1.0, r["rid"]))
+            # legacy 2/4-digit code kept verbatim: this dataset has no source
+            # evidence for it, so it stays unverified.
+            method = "chapter_as_published" if len(code) == 2 else "heading_as_published"
+            updates.append((code, "unknown", method, None, r["rid"]))
     conn.executemany(
         """UPDATE trade_records
            SET original_hs_code = ?, hs_code_status = ?, classification_method = ?,
@@ -107,7 +111,8 @@ def _hs(conn) -> dict:
            WHERE rowid = ?""", updates)
     return {"expanded": expanded, "labelled": len(updates),
             "synthetic": sum(1 for u in updates if u[1] == "synthetic_inferred"),
-            "unknown": sum(1 for u in updates if u[1] == "unknown")}
+            "unknown": sum(1 for u in updates if u[1] == "unknown"),
+            "verified": sum(1 for u in updates if u[1] == "source_verified")}
 
 
 def _fx(conn) -> dict:
@@ -118,8 +123,12 @@ def _fx(conn) -> dict:
         """SELECT currency, month,
                   SUM(amount_usd) AS usd, SUM(amount_original) AS orig, COUNT(*) AS n
            FROM trade_records
-           WHERE country_code = 'CN' AND currency <> 'USD'
-             AND amount_usd > 0 AND amount_original > 0 AND month IS NOT NULL
+           WHERE country_code = 'CN'
+             AND currency IN ('CNY', 'EUR', 'JPY', 'MYR')
+             AND amount_usd > 0 AND amount_original > 0
+             AND COALESCE(transit_flag, 0) = 0
+             AND month IS NOT NULL
+             AND lower(COALESCE(direction, '')) IN ('e', 'export', 'i', 'import')
            GROUP BY currency, month ORDER BY currency, month""").fetchall()
     monthly = {}
     for r in rows:
@@ -160,20 +169,26 @@ def _fx(conn) -> dict:
 
 
 def _names(conn) -> dict:
-    """Move transliterated names to the display field and de-duplicate."""
-    conn.execute("UPDATE entities SET display_name_en = english_name, "
-                 "name_translation_status = 'transliterated' "
-                 "WHERE display_name_en IS NULL AND english_name IS NOT NULL")
-    conn.execute("UPDATE entities SET english_name = NULL "
-                 "WHERE name_translation_status = 'transliterated'")
+    """Add a display name without ever destroying the original one."""
+    cur = conn.execute(
+        "UPDATE entities SET display_name_en = english_name, "
+        "name_translation_status = 'legacy_unverified' "
+        "WHERE (display_name_en IS NULL OR display_name_en = '') "
+        "AND english_name IS NOT NULL AND english_name <> ''")
+    filled = cur.rowcount
+
     rows = conn.execute(
-        """SELECT uid, entity_id, display_name_en, province FROM entities
+        """SELECT uid, entity_id, display_name_en, province, name_translation_status
+           FROM entities
            WHERE display_name_en IS NOT NULL AND display_name_en <> ''""").fetchall()
     seen, renamed = {}, 0
     for r in rows:
         key = r["display_name_en"].strip().lower()
         if key not in seen:
             seen[key] = r["uid"]
+            continue
+        if r["name_translation_status"] == "source_declared":
+            # curated names are never rewritten by de-duplication
             continue
         province = data_tables.PROVINCE_EN.get(r["province"] or "", "")
         candidate = (r["display_name_en"] + (" " + province if province else "")).strip()
@@ -182,7 +197,7 @@ def _names(conn) -> dict:
         seen[candidate.lower()] = r["uid"]
         conn.execute("UPDATE entities SET display_name_en = ? WHERE uid = ?", (candidate, r["uid"]))
         renamed += 1
-    return {"transliterated": len(rows), "deduplicated": renamed}
+    return {"legacy_names": filled, "deduplicated": renamed}
 
 
 def up(conn: sqlite3.Connection) -> dict:

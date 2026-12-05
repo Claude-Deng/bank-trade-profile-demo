@@ -216,7 +216,24 @@ _BASE_CONF = {
 }
 
 
-def _confidence(item, hs_synth_pct, identity_ok, buyer_coverage_pct):
+SUPPLIER_COVERAGE_TIERS = (
+    (90.0, 1.00, None),
+    (60.0, 0.90, "conf.supplier_coverage_partial"),
+    (30.0, 0.78, "conf.supplier_coverage_low"),
+    (0.0, 0.60, "conf.supplier_coverage_low"),
+)
+
+
+def supplier_coverage_factor(coverage_pct):
+    """Map supplier identity coverage to (multiplier, factor-key or None)."""
+    pct = float(coverage_pct or 0.0)
+    for threshold, factor, key in SUPPLIER_COVERAGE_TIERS:
+        if pct >= threshold:
+            return factor, key
+    return 0.60, "conf.supplier_coverage_low"
+
+
+def _confidence(item, hs_synth_pct, identity_ok, buyer_coverage_pct, supplier_coverage_pct=None):
     """Deterministic confidence: source quality, identity, coverage, HS status."""
     score = _BASE_CONF.get(item["code"], 0.55)
     factors = [{"key": "conf.base", "value": round(score, 2)}]
@@ -229,6 +246,13 @@ def _confidence(item, hs_synth_pct, identity_ok, buyer_coverage_pct):
     if item["code"].startswith("buyer") and buyer_coverage_pct < 50.0:
         score *= 0.88
         factors.append({"key": "conf.bl_coverage", "value": round(buyer_coverage_pct, 1)})
+    if item["code"] == "supplier_substitution" and supplier_coverage_pct is not None:
+        factor, key = supplier_coverage_factor(supplier_coverage_pct)
+        score *= factor
+        factors.append({"key": key or "conf.supplier_coverage_full",
+                        "value": round(float(supplier_coverage_pct), 1)})
+        if float(supplier_coverage_pct) < 60.0 and score > 0.62:
+            score = 0.62
     level = "high" if score >= 0.66 else ("medium" if score >= 0.5 else "low")
     return {"score": round(score, 2), "level": level, "factors": factors}
 
@@ -475,6 +499,8 @@ def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
             ],
             "gaps": [
                 ("gap.supplier_terms", {}),
+        ("gap.supplier_coverage", {"coverage": round(supplier_coverage_pct, 1),
+                                   "unallocated": round(max(0.0, import_total - named_supplier_total), 2)}),
                 ("gap.candidate_unverified", {}),
                 ("gap.synthetic", {}),
             ],
@@ -534,7 +560,8 @@ def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
     ident_ok = (ent["identity_status"] or "") == "verified_exact"
     bl_cov = float(buyer_ev["coverage_pct"] or 0.0)
     for it in items:
-        it["confidence"] = _confidence(it, hs_synth, ident_ok, bl_cov)
+        it["confidence"] = _confidence(it, hs_synth, ident_ok, bl_cov,
+                                       supplier_coverage_pct if it["code"] == "supplier_substitution" else None)
         gaps = list(it.get("gaps") or [])
         if hs_synth >= 100.0:
             gaps.append(("gap.hs_simulated", {}))

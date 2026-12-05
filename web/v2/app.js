@@ -601,9 +601,10 @@
 
     state.uid = e.uid; localStorage.setItem("gti.uid", e.uid);
     // every trade figure on this page comes from the relations layer
-    const cRaw = (rel && rel.coverage) || e.coverage || {};
+    const hasRel = !!(rel && rel.coverage && Number(rel.coverage.months || 0) > 0);
+    const cRaw = (rel && rel.coverage) || {};
     const c = Object.assign({}, cRaw, { months_with_data: cRaw.months_with_data != null ? cRaw.months_with_data : cRaw.months });
-    const monthlyRows = (rel && rel.monthly) || e.monthly || [];
+    const monthlyRows = (rel && rel.monthly) || [];
     const exportTotal = Number(c.export_usd || 0);
     const importTotal = Number(c.import_usd || 0);
     const chapterRows = exportTotal >= importTotal
@@ -611,10 +612,10 @@
       : (rel.sourcing_chapters || []);
     const products = chapterRows.length
       ? chapterRows.map((p) => ({ label: label(p), value: p.usd, synthetic: p.synthetic_hs_rows, rows: p.hs_rows }))
-      : (e.products || []).map((p) => ({ label: label(p), value: p.usd, synthetic: 0, rows: 0 }));
-    const partnerRows = (rel.markets && rel.markets.length)
-      ? rel.markets.map((m) => ({ label: label(m), value: (m.export_usd || 0) + (m.import_usd || 0) }))
-      : (e.partners || []).map((p) => ({ label: label(p), value: p.usd }));
+      : [];
+    const partnerRows = (rel.markets || []).map((m) => ({
+      label: label(m), value: (m.export_usd || 0) + (m.import_usd || 0),
+    }));
     const idn = (e.identifiers || [])[0] || {};
     const title = e.legal_name || e.entity_name || e.native_name || uid;
     const subtitle = e.english_name || "";
@@ -651,19 +652,19 @@
       <div class="grid g4" style="margin-bottom:14px">
         <div class="card kpi"><div class="accent"></div>
           <div class="lab">${esc(T("company.kpi.exports"))}</div>
-          <div class="val">${esc(money(c.export_usd))}</div>
-          <div class="note">${esc(T("company.kpi.total"))} ${esc(money(c.total_usd))}</div></div>
+          <div class="val">${hasRel ? esc(money(c.export_usd)) : "—"}</div>
+          <div class="note">${hasRel ? esc(T("company.kpi.total")) + " " + esc(money(c.total_usd)) : esc(T("company.kpi.no_rel"))}</div></div>
         <div class="card kpi"><div class="accent"></div>
           <div class="lab">${esc(T("company.kpi.imports"))}</div>
-          <div class="val">${esc(money(c.import_usd))}</div>
+          <div class="val">${hasRel ? esc(money(c.import_usd)) : "—"}</div>
           <div class="note">${esc(T("common.export"))} / ${esc(T("common.import"))}</div></div>
         <div class="card kpi"><div class="accent"></div>
           <div class="lab">${esc(T("company.kpi.months"))}</div>
-          <div class="val">${esc(c.months_with_data || 0)}</div>
+          <div class="val">${hasRel ? esc(c.months_with_data || 0) : "—"}</div>
           <div class="note">${esc((c.first_month || "—") + " → " + (c.last_month || "—"))}</div></div>
         <div class="card kpi"><div class="accent"></div>
           <div class="lab">${esc(T("company.kpi.partners"))}</div>
-          <div class="val">${esc((rel.coverage && rel.coverage.markets) || 0)}</div>
+          <div class="val">${hasRel ? esc(c.markets || c.market || 0) : "—"}</div>
           <div class="note">${(rel.markets || []).length ? esc(T("company.kpi.top_note", { label: label(rel.markets[0]), share: pct(rel.markets[0].share_pct) })) : esc(T("common.none"))}</div></div>
       </div>
 
@@ -719,7 +720,8 @@
     const prov = (e.provenance || rel.provenance || {});
     const synthShare = Number(prov.hs_synthetic_share_pct || 0);
     const note = $("#eprod-note");
-    if (note) {
+    if (note) note.style.display = hasRel ? "" : "none";
+    if (note && hasRel) {
       note.textContent = synthShare >= 100
         ? T("company.products.simulated")
         : T("company.products.partial", { pct: pct(synthShare) });
@@ -728,6 +730,8 @@
     const provRow = document.createElement("div");
     provRow.className = "note";
     provRow.style.marginTop = "10px";
+    provRow.style.display = hasRel ? "" : "none";
+    provRow.style.marginTop = "6px";
     provRow.textContent = [
       T("prov.hs", { value: prov.hs_granularity || "—" }),
       T("prov.hs_rows", { n: num(prov.hs_synthetic_rows || 0) }),
