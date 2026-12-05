@@ -145,6 +145,30 @@ def test_engine_deterministic():
     assert sa == sb
 
 
+
+def _peer_of(uid):
+    c = conn()
+    return peer_intel.product_peers(c, uid)
+
+
+def test_peers_follow_company_country():
+    vn = _peer_of("vn-core-01")
+    cn = _peer_of("cn-e0260")
+    assert vn["products"] and cn["products"], "missing products"
+    vn_ids = [p["entity_id"] for p in vn["products"][0]["peers"]]
+    cn_ids = [p["entity_id"] for p in cn["products"][0]["peers"]]
+    assert vn_ids and all(i.startswith("V") for i in vn_ids), vn_ids[:3]
+    assert cn_ids and all(i.startswith("E") for i in cn_ids), cn_ids[:3]
+
+
+def test_exact_product_not_faked():
+    out = _peer_of("vn-core-01")
+    p = out["products"][0]
+    assert p["levels"]["exact_product"] == 0
+    assert peer_intel.EXACT_PRODUCT_AVAILABLE is False
+    assert p["levels"]["hs6"] > 0
+
+
 def main():
     check("products and market stats seeded", test_products_seeded)
     check("origin rows equal customs exports", test_origin_matches_customs)
@@ -158,6 +182,8 @@ def main():
     check("advisor falls back without LLM", test_advisor_no_llm)
     check("advisor unknown entity", test_advisor_unknown_entity)
     check("engine deterministic", test_engine_deterministic)
+    check("peer country follows company", test_peers_follow_company_country)
+    check("exact product not faked", test_exact_product_not_faked)
 
     ok = sum(1 for _, p, _ in CHECKS if p)
     print(json.dumps({"total": len(CHECKS), "passed": ok, "failed": len(CHECKS) - ok}, ensure_ascii=False))

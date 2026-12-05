@@ -23,14 +23,16 @@ def _ensure_row(conn):
 
 VALID = "t.amount_usd > 0 AND COALESCE(t.transit_flag, 0) = 0"
 EXPORT = "lower(t.direction) IN ('e','export')"
-LEVELS = ("exact_product", "hs6", "hs4", "hs2", "industry")
+LEVELS = ("hs6", "hs4", "hs2", "industry")
+EXACT_PRODUCT_AVAILABLE = False  # needs a verified catalogue match, not HS6
 
 
-def _window_start(conn, months):
+def _window_start(conn, months, country="VN"):
     _ensure_row(conn)
     row = conn.execute(
-        "SELECT MAX(month) FROM trade_records WHERE country_code = 'VN' "
+        "SELECT MAX(month) FROM trade_records WHERE country_code = ? "
         "AND LENGTH(hs_code) = 6",
+        (country,),
     ).fetchone()
     latest = row[0] if row else None
     if not latest:
@@ -48,20 +50,22 @@ def _company(conn, uid):
         (uid, uid)).fetchone()
 
 
-def _own_products(conn, entity_id, start):
+def _own_products(conn, entity_id, start, country="VN"):
     _ensure_row(conn)
     return conn.execute(
         """SELECT t.hs_code AS hs6, SUM(t.amount_usd) AS usd, COUNT(DISTINCT t.partner_country) AS markets
            FROM trade_records t
-           WHERE t.entity_id = ? AND t.country_code = 'VN' AND t.month >= ?
+           WHERE t.entity_id = ? AND t.country_code = ? AND t.month >= ?
              AND LENGTH(t.hs_code) = 6 AND """ + VALID + " AND " + EXPORT + """
-           GROUP BY t.hs_code ORDER BY usd DESC""", (entity_id, start)).fetchall()
+           GROUP BY t.hs_code ORDER BY usd DESC""", (entity_id, country, start)).fetchall()
 
 
-def _peer_rows(conn, entity_id, start, level, hs):
+def _peer_rows(conn, entity_id, start, level, hs, country="VN"):
     _ensure_row(conn)
     """Companies (other than self) exporting the same product slice."""
-    if level in ("exact_product", "hs6"):
+    if level == "exact_product":
+        return []
+    if level == "hs6":
         where, params = "t.hs_code = ?", [hs]
     elif level == "hs4":
         where, params = "substr(t.hs_code,1,4) = ?", [hs[:4]]
@@ -73,35 +77,36 @@ def _peer_rows(conn, entity_id, start, level, hs):
                     SUM(t.amount_usd) AS usd, COUNT(DISTINCT t.month) AS months,
                     COUNT(DISTINCT t.partner_country) AS markets
              FROM trade_records t JOIN entities e ON e.entity_id = t.entity_id
-             WHERE e.entity_type = 'company' AND e.country_code = 'VN'
+             WHERE e.entity_type = 'company' AND e.country_code = ?
                AND t.month >= ? AND LENGTH(t.hs_code) = 6
                AND t.amount_usd > 0 AND COALESCE(t.transit_flag,0) = 0
                AND lower(t.direction) IN ('e','export')
                AND t.entity_id <> ? AND """ + where + """
              GROUP BY t.entity_id ORDER BY usd DESC"""
-    return conn.execute(sql, [start, entity_id] + params).fetchall()
+    return conn.execute(sql, [country, start, entity_id] + params).fetchall()
 
 
-def product_peers(conn, uid, months=18):
+def product_peers(conn, uid, months=18, country=None):
     _ensure_row(conn)
     c = _company(conn, uid)
     if c is None:
         return {}
-    start = _window_start(conn, months)
-    own = _own_products(conn, c["entity_id"], start)
+    country = (country or c["country_code"] or "VN").upper()
+    start = _window_start(conn, months, country)
+    own = _own_products(conn, c["entity_id"], start, country)
     products = []
     for p in own:
         hs6 = p["hs6"]
-        peers6 = _peer_rows(conn, c["entity_id"], start, "hs6", hs6)
-        peers4 = _peer_rows(conn, c["entity_id"], start, "hs4", hs6)
-        peers2 = _peer_rows(conn, c["entity_id"], start, "hs2", hs6)
-        peers_i = _peer_rows(conn, c["entity_id"], start, "industry", hs6)
+        peers6 = _peer_rows(conn, c["entity_id"], start, "hs6", hs6, country)
+        peers4 = _peer_rows(conn, c["entity_id"], start, "hs4", hs6, country)
+        peers2 = _peer_rows(conn, c["entity_id"], start, "hs2", hs6, country)
+        peers_i = _peer_rows(conn, c["entity_id"], start, "industry", hs6, country)
         products.append({
             "hs6": hs6,
             "own_usd": round(float(p["usd"]), 2),
             "own_markets": int(p["markets"]),
             "levels": {
-                "exact_product": len(peers6),
+                "exact_product": 0,
                 "hs6": len(peers6),
                 "hs4": len(peers4),
                 "hs2": len(peers2),
@@ -157,7 +162,7 @@ def _hs_peers(conn, entity_id, start, limit=400):
         (entity_id, start, entity_id, start, limit)).fetchall()
 
 
-def peer_markets(conn, uid, months=18):
+def peer_markets(conn, uid, months=18, country=None):
     _ensure_row(conn)
     c = _company(conn, uid)
     if c is None:
