@@ -1,6 +1,8 @@
 /* GTI Demo 1.0 — dictionary. English is the demo default. */
 window.I18N = {
   en: {
+    "gr.depth1": "1 hop",
+    "gr.depth2": "2 hops",
     "grp.trade_col": "Trade",
     "grp.risk_col": "Risk",
     "grp.kpi.members": "Members",
@@ -587,6 +589,8 @@ window.I18N = {
     "action.supplier_substitution": "Quote {n} potential alternative suppliers and compare landed cost before switching.",
     "gap.supplier_terms": "No price, lead time or contract terms for either supplier.",},
   vi: {
+    "gr.depth1": "1 bước",
+    "gr.depth2": "2 bước",
     "grp.trade_col": "Thương mại",
     "grp.risk_col": "Rủi ro",
     "grp.kpi.members": "Thành viên",
@@ -1173,6 +1177,8 @@ window.I18N = {
     "action.supplier_substitution": "Lấy báo giá {n} nhà cung cấp thay thế và so sánh chi phí đến nơi trước khi chuyển.",
     "gap.supplier_terms": "Không có giá, thời gian giao hay điều khoản hợp đồng của cả hai bên.",},
   zh: {
+    "gr.depth1": "一跳",
+    "gr.depth2": "两跳",
     "grp.trade_col": "贸易额",
     "grp.risk_col": "风险事件",
     "grp.kpi.members": "成员企业",

@@ -293,16 +293,24 @@
   }
 
 
+  function othersHeight(nodes) {
+    const n = Math.max(0, (nodes || []).length - 1);
+    return n > 14 ? 620 : 420;
+  }
+
   function graphPane(graph, e) {
     const nodes = (graph && graph.nodes) || [];
     const edges = (graph && graph.edges) || [];
-    const W = 880, H = 420, cx = W / 2, cy = H / 2;
+    const W = 980, H = othersHeight(nodes), cx = W / 2, cy = H / 2;
     const others = nodes.filter((n) => n.uid !== (graph && graph.center && graph.center.uid));
     const pos = {};
+    const dense = others.length > 14;
     others.forEach((n, i) => {
       const a = (-Math.PI / 2) + (i * 2 * Math.PI) / Math.max(1, others.length);
-      const r = n.type === "company" ? 150 : 210;
-      pos[n.uid] = [cx + r * Math.cos(a), cy + r * Math.sin(a), a];
+      const ring = dense && i >= 14 ? 1 : 0;
+      const base = ring ? 250 : (n.type === "company" ? 128 : 178);
+      const r = base + (dense ? (i % 3) * 8 : 0);
+      pos[n.uid] = [cx + r * Math.cos(a), cy + r * Math.sin(a), a, ring];
     });
     const idOf = (n) => (n.country || "") + "-" + (n.name || "").slice(0, 6);
     const lines = edges.map((ed) => {
@@ -314,8 +322,9 @@
       return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${color}" stroke-width="${1 + (ed.weight || 0) * 2}" stroke-opacity="0.55"${dash} />`;
     }).join("");
     const circles = others.map((n) => {
-      const [x, y, a] = pos[n.uid];
+      const [x, y, a, ring] = pos[n.uid];
       const right = Math.cos(a) >= 0;
+      if (ring === 1 && n.type !== "company") return "";
       const isCo = n.type === "company";
       const raw = ((localStorage.getItem("gti.lang") || "zh") === "zh" ? (n.name || "") : (n.name_en || n.name || ""));
       const label = raw.length > 12 ? raw.slice(0, 11) + "…" : raw;
@@ -323,8 +332,13 @@
         <circle cx="${x}" cy="${y}" r="${isCo ? 13 : 9}" fill="${isCo ? "#14A6A0" : "#1675B9"}" />
         <text x="${x + (right ? 16 : -16)}" y="${y + 4}" text-anchor="${right ? "start" : "end"}" font-size="11" fill="#33475b">${esc(label)}</text></g>`;
     }).join("");
+    const dep = (graph && graph.depth) || 1;
     return `<div class="card"><div class="card-head"><div><h3>${esc(T("gr.title"))}</h3><div class="sub">${esc(T("gr.sub"))}</div></div>
-      <div class="card-tools"><a class="btn ghost sm" href="#/network/${esc((graph.center || {}).uid || "")}">${esc(T("gr.trade"))}</a></div></div>
+      <div class="card-tools">
+        <button class="btn ghost sm${dep === 1 ? " on" : ""}" data-gdepth="1">${esc(T("gr.depth1"))}</button>
+        <button class="btn ghost sm${dep === 2 ? " on" : ""}" data-gdepth="2">${esc(T("gr.depth2"))}</button>
+        <a class="btn ghost sm" href="#/network/${esc((graph.center || {}).uid || "")}">${esc(T("gr.trade"))}</a>
+      </div></div>
       <div style="padding:8px 12px 16px"><svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
         ${lines}
         <circle cx="${cx}" cy="${cy}" r="22" fill="#102A43" />
@@ -476,6 +490,15 @@
     view.appendChild(riskSection);
     view.appendChild(licPane);
     view.appendChild(graphSection);
+    graphSection.addEventListener("click", async (evt) => {
+      const b = evt.target.closest("[data-gdepth]");
+      if (!b) return;
+      const dep = b.getAttribute("data-gdepth");
+      try {
+        const g2 = await (await fetch("/v1/entities/" + encodeURIComponent(uid) + "/corporate-graph?limit=40&depth=" + dep)).json();
+        graphSection.innerHTML = graphPane(g2, e);
+      } catch (err) { /* keep current graph on failure */ }
+    });
     view.appendChild(trade);
     ind.classList.add("on");
     trade.classList.remove("on");
@@ -500,5 +523,6 @@
     });
   }
 
+  window.__graphPane = graphPane;
   window.GTIProfile = { mount: mount, drawer: drawer, injectStyles: injectStyles, fmt: fmt, kv: kv };
 })();

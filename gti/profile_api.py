@@ -343,20 +343,32 @@ def entity_ip_assets(uid: str, ip_type: str = None, page: int = 1, size: int = 2
 
 
 @router.get("/entities/{uid}/corporate-graph")
-def corporate_graph(uid: str, limit: int = 40):
+def corporate_graph(uid: str, limit: int = 40, depth: int = 1):
     con = _con()
     try:
         e = _entity(con, uid)
         lim = max(5, min(limit, 80))
-        rows = [dict(r) for r in con.execute(
-            "SELECT r.rel_id, r.src_uid, r.dst_uid, r.relation_type, r.weight, r.evidence, r.since, "
-            "  COALESCE(s.entity_name, p.name_zh) AS src_name, COALESCE(s.display_name_en, p.name_en) AS src_name_en, "
-            "  COALESCE(s.country_code, p.country_code) AS src_country, COALESCE(s.entity_type, 'person') AS src_type, "
-            "  d.entity_name AS dst_name, d.display_name_en AS dst_name_en, d.country_code AS dst_country, d.entity_type AS dst_type "
-            "FROM entity_relations r LEFT JOIN entities s ON s.uid=r.src_uid LEFT JOIN persons p ON p.person_uid=r.src_uid "
-            "LEFT JOIN entities d ON d.uid=r.dst_uid "
-            "WHERE r.src_uid=? OR r.dst_uid=? LIMIT ?",
-            (uid, uid, lim)).fetchall()]
+        dep = 1 if depth not in (1, 2) else depth
+        sql = ("SELECT r.rel_id, r.src_uid, r.dst_uid, r.relation_type, r.weight, r.evidence, r.since, "
+               "  COALESCE(s.entity_name, p.name_zh) AS src_name, COALESCE(s.display_name_en, p.name_en) AS src_name_en, "
+               "  COALESCE(s.country_code, p.country_code) AS src_country, COALESCE(s.entity_type, 'person') AS src_type, "
+               "  d.entity_name AS dst_name, d.display_name_en AS dst_name_en, d.country_code AS dst_country, d.entity_type AS dst_type "
+               "FROM entity_relations r LEFT JOIN entities s ON s.uid=r.src_uid LEFT JOIN persons p ON p.person_uid=r.src_uid "
+               "LEFT JOIN entities d ON d.uid=r.dst_uid ")
+        rows = [dict(r) for r in con.execute(sql + "WHERE r.src_uid=? OR r.dst_uid=? LIMIT ?", (uid, uid, lim)).fetchall()]
+        if dep == 2:
+            first = set()
+            for r in rows:
+                first.add(r["src_uid"]); first.add(r["dst_uid"])
+            first.discard(uid)
+            extra = []
+            for hop in list(first)[:20]:
+                for r in con.execute(sql + "WHERE (r.src_uid=? OR r.dst_uid=?) LIMIT 12", (hop, hop)).fetchall():
+                    d = dict(r)
+                    if d["rel_id"] in {x["rel_id"] for x in rows} or any(x["rel_id"] == d["rel_id"] for x in extra):
+                        continue
+                    extra.append(d)
+            rows = rows + extra[: max(0, lim - len(rows))]
         nodes, seen = [], set()
         for r in rows:
             for side in ("src", "dst"):
@@ -367,6 +379,7 @@ def corporate_graph(uid: str, limit: int = 40):
                                   "country": r[side + "_country"], "type": r[side + "_type"]})
         if uid not in seen:
             nodes.append({"uid": uid, "name": e["entity_name"], "name_en": e["display_name_en"], "country": e["country_code"], "type": "company"})
-        return {"center": {"uid": uid, "name": e["entity_name"]}, "nodes": nodes, "edges": rows, "total": len(rows)}
+        return {"center": {"uid": uid, "name": e["entity_name"], "name_en": e["display_name_en"]},
+                "nodes": nodes, "edges": rows, "total": len(rows), "depth": dep}
     finally:
         con.close()
