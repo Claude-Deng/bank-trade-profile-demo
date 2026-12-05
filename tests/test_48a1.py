@@ -34,11 +34,11 @@ class Base(unittest.TestCase):
     def _fixtures(cls):
         rows = [
             ("MY001", "my-core-01", "MY", "Palm Oil Trading Sdn Bhd", "09"),
-            ("MY002", "my-core-02", "MY", "Kuala Lumpur Cocoa Sdn Bhd", "18"),
-            ("MY003", "my-core-03", "MY", "Penang Rubber Works Sdn Bhd", "40"),
+            ("MY002", "my-core-02", "MY", "Kuala Lumpur Cocoa Sdn Bhd", "09"),
+            ("MY003", "my-core-03", "MY", "Penang Rubber Works Sdn Bhd", "09"),
             ("TH001", "th-core-01", "TH", "Bangkok Rice Export Co Ltd", "10"),
-            ("TH002", "th-core-02", "TH", "Chiang Mai Fruit Co Ltd", "08"),
-            ("TH003", "th-core-03", "TH", "Phuket Seafood Co Ltd", "03"),
+            ("TH002", "th-core-02", "TH", "Chiang Mai Fruit Co Ltd", "10"),
+            ("TH003", "th-core-03", "TH", "Phuket Seafood Co Ltd", "10"),
         ]
         for eid, uid, cc, name, hs2 in rows:
             cls.c.execute(
