@@ -189,48 +189,69 @@
   }
 
   function registrationPane(reg, shs, ctrl) {
-    const r = reg.registration || {};
+    return profilePane(reg, null) + ownershipPane(reg, shs, ctrl);
+  }
+
+  function profilePane(reg, ext) {
+    const r = (reg && reg.registration) || {};
     const info = kv([
-      ["登记号", r.reg_no], ["登记机关", r.reg_authority], ["成立日期", r.reg_date],
-      ["企业类型", r.legal_form], ["注册资本", (r.capital_amount ? Number(r.capital_amount).toLocaleString("en-US") + " " + r.capital_currency : "—")],
-      ["折合美元", fmt(r.capital_usd)], ["实缴比例", pct((r.paid_in_ratio || 0) * 100)],
-      ["状态", regStatus(r.status)], ["注册地址", r.address],
+      ["reg.no", r.reg_no], ["reg.authority", r.reg_authority], ["reg.date", r.reg_date],
+      ["reg.form", r.legal_form],
+      ["reg.capital", (r.capital_amount ? Number(r.capital_amount).toLocaleString("en-US") + " " + r.capital_currency : "—")],
+      ["reg.capital_usd", fmt(r.capital_usd)], ["reg.paid", pct((r.paid_in_ratio || 0) * 100)],
+      ["reg.status", regStatus(r.status)], ["reg.address", r.address],
     ]);
-    window.__regChanges = reg.changes || [];
-    const changes = (reg.changes || []).map((c, ci) =>
+    const x = ext || {};
+    const lang = document.documentElement.lang;
+    const intro = (x.intro_zh || x.intro_en) ? `
+      <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("dx.intro"))}</h3>
+        <div class="sub">${esc((x.industry_zh || "") + (x.founded_year ? " · " + T("dx.founded") + " " + x.founded_year : ""))}</div></div></div>
+        <div style="padding:0 18px 16px">
+          <p style="margin:6px 0 12px;line-height:1.7">${esc(lang === "zh" ? x.intro_zh : (x.intro_en || x.intro_zh))}</p>
+          ${(x.milestones || []).length ? `<div class="k" style="font-size:11px;color:#6B7C8C;text-transform:uppercase">${esc(T("dx.milestones"))}</div>
+          <ul style="margin:6px 0 0;padding-left:18px;line-height:1.9">${(x.milestones || []).map((m) => `<li><b>${esc(String(m.year || ""))}</b> ${esc(lang === "zh" ? (m.zh || "") : (m.en || m.zh || ""))}</li>`).join("")}</ul>` : ""}
+        </div></div>` : "";
+    return `<div class="card"><div class="card-head"><div><h3>${esc(T("tab.profile"))}</h3><div class="sub">${esc(T("reg.title"))}</div></div></div>
+      <div style="padding:8px 18px 16px">${info}</div></div>${intro}`;
+  }
+
+  function ownershipPane(reg, shs, ctrl) {
+    window.__regChanges = (reg && reg.changes) || [];
+    const changes = (window.__regChanges || []).map((c, ci) =>
       `<div class="ev-row ev-click" data-kind="chg" data-i="${ci}"><div class="ev-date">${esc(c.change_date)}</div><div></div><div class="ev-type">${esc(T("ev.type." + c.field, {}) || c.field)}</div><div class="ev-amt">${esc(c.old_value || "—")}</div><div class="ev-status">${esc(c.new_value || "")}</div></div>`).join("")
       || `<div class="empty">—</div>`;
-    const rows = (shs.items || []).map((s) =>
-      `<tr data-kind="sh" data-id="${esc(s.id)}"><td><span class="badge">${s.holder_type === "person" || s.holder_type === "P" ? T("sh.type.person") : T("sh.type.entity")}</span> ${esc(s.holder_name)}</td>
-       <td class="r">${pct(s.share_pct)}</td><td class="r">${fmt(s.capital_usd)}</td><td>${esc(s.since || "")}</td>
-       <td>${s.until ? esc(s.until) : `<span class="badge">${esc(T("off.current"))}</span>`}</td></tr>`).join("");
+    const rows = ((shs && shs.items) || []).map((x) =>
+      `<tr data-kind="sh" data-id="${esc(x.id)}"><td><span class="badge">${x.holder_type === "person" || x.holder_type === "P" ? T("sh.type.person") : T("sh.type.entity")}</span> ${esc(x.holder_name)}</td>
+       <td class="r">${pct(x.share_pct)}</td><td class="r">${fmt(x.capital_usd)}</td><td>${esc(x.since || "")}</td>
+       <td>${x.until ? esc(x.until) : `<span class="badge">${esc(T("off.current"))}</span>`}</td></tr>`).join("");
     return `
-      <div class="card"><div class="card-head"><div><h3>${esc(T("reg.title"))}</h3></div></div><div style="padding:8px 18px 16px">${info}</div></div>
       <div class="mini-grid" style="margin-top:14px;grid-template-columns:1fr 1fr">
-        <div class="card"><div class="card-head"><div><h3>${esc(T("reg.changes"))} · ${(reg.changes || []).length}</h3></div></div><div style="padding:6px 16px 14px">${changes}</div></div>
+        <div class="card"><div class="card-head"><div><h3>${esc(T("reg.changes"))} · ${(window.__regChanges || []).length}</h3></div></div><div style="padding:6px 16px 14px">${changes}</div></div>
         <div class="card"><div class="card-head"><div><h3>${esc(T("ov.ctrl"))}</h3></div></div><div style="padding:10px 18px 16px">${ctrl || '<div class="empty">—</div>'}</div></div>
       </div>
-      <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("sh.title"))} · ${shs.total || 0}</h3></div></div>
+      <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("sh.title"))} · ${(shs && shs.total) || 0}</h3></div></div>
         <table class="tbl"><thead><tr><th>${esc(T("sh.holder"))}</th><th class="r">${esc(T("sh.pct"))}</th><th class="r">${esc(T("sh.capital"))}</th><th>${esc(T("sh.since"))}</th><th>${esc(T("sh.until"))}</th></tr></thead>
         <tbody>${rows || `<tr><td colspan="5"><div class="empty">${esc(T("sh.none"))}</div></td></tr>`}</tbody></table></div>`;
   }
 
-  function peoplePane(off, grp) {
+  function peoplePane(off) {
     const rows = (off.items || []).map((o) =>
       `<tr data-kind="person" data-id="${esc(o.person_uid)}"><td>${esc(o.name_zh || o.name_en)}</td><td><span class="badge">${esc(T("off.role." + o.role, {}) || o.role)}</span></td>
        <td>${esc(o.since || "")}</td><td>${o.until ? esc(o.until) : `<span class="badge">${esc(T("off.current"))}</span>`}</td></tr>`).join("");
-    const group = grp && grp.group;
-    const members = group ? (grp.members || []).slice(0, 12).map((m) =>
-      `<tr data-kind="entity" data-id="${esc(m.member_uid)}"><td>${esc(m.entity_name)}</td><td>${esc(m.relation)}</td><td class="r">${pct(m.share_pct)}</td><td class="r">${fmt(m.capital_usd)}</td></tr>`).join("") : "";
-    return `
-      <div class="card"><div class="card-head"><div><h3>${esc(T("off.title"))} · ${off.total || 0}</h3></div></div>
+    return `<div class="card"><div class="card-head"><div><h3>${esc(T("off.title"))} · ${off.total || 0}</h3></div></div>
         <table class="tbl"><thead><tr><th>${esc(T("off.name"))}</th><th>${esc(T("off.role"))}</th><th>${esc(T("off.since"))}</th><th>${esc(T("off.until"))}</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="4"><div class="empty">—</div></td></tr>`}</tbody></table></div>
-      ${group ? `<div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(group.group_name)}</h3><div class="sub">${esc(T("grp.sub", { n: group.member_count, cap: fmt(group.total_capital_usd) }))}</div></div>
+        <tbody>${rows || `<tr><td colspan="4"><div class="empty">—</div></td></tr>`}</tbody></table></div>`;
+  }
+
+  function groupPane(grp) {
+    const group = grp && grp.group;
+    if (!group) return `<div class="card"><div class="empty">${esc(T("grp.none"))}</div></div>`;
+    const members = (grp.members || []).map((m) =>
+      `<tr data-kind="entity" data-id="${esc(m.member_uid)}"><td>${esc(m.entity_name)}</td><td>${esc(m.relation)}</td><td class="r">${pct(m.share_pct)}</td><td class="r">${fmt(m.capital_usd)}</td></tr>`).join("");
+    return `<div class="card"><div class="card-head"><div><h3>${esc(group.group_name)}</h3><div class="sub">${esc(T("grp.sub", { n: group.member_count, cap: fmt(group.total_capital_usd) }))}</div></div>
         <a class="link" href="#/group/${esc(group.group_id)}">${esc(T("grp.open"))}</a></div>
         <table class="tbl"><thead><tr><th>${esc(T("grp.member"))}</th><th>${esc(T("grp.relation"))}</th><th class="r">${esc(T("sh.pct"))}</th><th class="r">${esc(T("sh.capital"))}</th></tr></thead>
-        <tbody>${members || `<tr><td colspan="4"><div class="empty">—</div></td></tr>`}</tbody></table></div>`
-      : `<div class="card" style="margin-top:14px"><div class="empty">${esc(T("grp.none"))}</div></div>`}`;
+        <tbody>${members || `<tr><td colspan="4"><div class="empty">—</div></td></tr>`}</tbody></table></div>`;
   }
 
   function licensesPane(lic) {
@@ -463,36 +484,45 @@ function ipPane(ip) {
     trade.id = "tab-trade";
     while (view.children.length > 1) trade.appendChild(view.children[1]);
 
-    const ind = document.createElement("section");
-    ind.className = "ind";
-    ind.id = "tab-overview";
-    ind.innerHTML = overviewPane(e, rel, ev, { reg: reg, shs: shs, off: off, lic: lic, ext: ext });
-
     const regPane = document.createElement("section");
     regPane.className = "tab-pane";
-    regPane.id = "tab-reg";
+    regPane.id = "tab-profile";
+    regPane.innerHTML = profilePane(reg, ext);
+
     let ctrl = null;
     if (shs && (shs.items || []).length) {
       const top = [...shs.items].sort((a, b) => (b.share_pct || 0) - (a.share_pct || 0))[0];
       ctrl = `<div style="font-size:12.5px;line-height:1.7">${esc(T("ov.ctrl.line", { p: top.holder_name, n: ((shs.items || []).find((x) => (x.holder_type || "").toUpperCase() === "P") || {}).holder_name || "—" }))}<br><span class="badge">${esc(T("ov.ctrl.inferred"))}</span></div>`;
     }
-    regPane.innerHTML = reg ? registrationPane(reg, shs || { items: [], total: 0 }, ctrl) : '<div class="empty">—</div>';
+    const ownPane = document.createElement("section");
+    ownPane.className = "tab-pane";
+    ownPane.id = "tab-ownership";
+    ownPane.innerHTML = ownershipPane(reg, shs || { items: [], total: 0 }, ctrl);
 
     const pplPane = document.createElement("section");
     pplPane.className = "tab-pane";
     pplPane.id = "tab-people";
-    pplPane.innerHTML = peoplePane(off || { items: [], total: 0 }, grp);
+    pplPane.innerHTML = peoplePane(off || { items: [], total: 0 });
 
-    const licPane = document.createElement("section");
-    licPane.className = "tab-pane";
-    licPane.id = "tab-lic";
-    licPane.innerHTML = licensesPane(lic || { items: [], total: 0 });
+    const grpPane = document.createElement("section");
+    grpPane.className = "tab-pane";
+    grpPane.id = "tab-group";
+    grpPane.innerHTML = groupPane(grp);
 
     const riskSection = document.createElement("section");
     riskSection.className = "tab-pane";
-    riskSection.id = "tab-risk";
+    riskSection.id = "tab-legal";
     riskSection.innerHTML = riskPane(ev, lc, pen, intel);
-    licPane.innerHTML = licensesPane(lic || { items: [], total: 0 }) + ipPane(ip || { items: [], total: 0 });
+
+    const ipPaneEl = document.createElement("section");
+    ipPaneEl.className = "tab-pane";
+    ipPaneEl.id = "tab-ip";
+    ipPaneEl.innerHTML = ipPane(ip || { items: [], total: 0 });
+
+    const licPane = document.createElement("section");
+    licPane.className = "tab-pane";
+    licPane.id = "tab-licences";
+    licPane.innerHTML = licensesPane(lic || { items: [], total: 0 });
 
     const graphSection = document.createElement("section");
     graphSection.className = "tab-pane";
@@ -501,39 +531,49 @@ function ipPane(ip) {
 
     const tabs = document.createElement("div");
     tabs.className = "etabs";
-    const counts = {
-      reg: (reg && reg.counts ? reg.counts.changes : 0) + (shs ? shs.total : 0),
-      people: (off ? off.total : 0) + (grp && grp.group ? grp.group.member_count : 0),
-      ev: ev.total || 0,
-      lic: lic ? lic.total : 0,
-      trade: 0,
-    };
-    const mk = (id, label, n, on) =>
-      `<button class="etab${on ? " on" : ""}" data-tab="${id}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ""}</button>`;
-    tabs.innerHTML =
-      mk("overview", T("tab.overview"), null, true) +
-      mk("reg", T("tab.reg"), counts.reg) +
-      mk("people", T("tab.people"), counts.people) +
-      mk("risk", T("tab.risk"), counts.ev) +
-      mk("lic", T("tab.lic"), counts.lic) +
-      mk("graph", T("tab.graph"), graph && graph.total ? graph.total : null) +
-      mk("trade", T("tab.trade"), null);
+    const TABS = [
+      ["profile", T("tab.profile"), null],
+      ["ownership", T("tab.ownership"), (shs ? shs.total : 0) || null],
+      ["people", T("tab.people"), off ? off.total : null],
+      ["group", T("tab.group"), grp && grp.group ? grp.group.member_count : null],
+      ["legal", T("tab.legal"), ev.total || null],
+      ["ip", T("tab.ip"), ip ? ip.total : null],
+      ["licences", T("tab.licences"), lic ? lic.total : null],
+      ["trade", T("tab.trade"), null],
+    ];
+    const cur = (location.hash.split("/")[3] || "profile").toLowerCase();
+    tabs.innerHTML = TABS.map(([id, label, n]) =>
+      `<button class="etab${id === cur ? " on" : ""}" data-tab="${id}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ""}</button>`).join("");
+
+    const PANES = { profile: regPane, ownership: ownPane, people: pplPane, group: grpPane,
+                    legal: riskSection, ip: ipPaneEl, licences: licPane, trade: trade };
     tabs.addEventListener("click", (evt) => {
       const b = evt.target.closest(".etab");
       if (!b) return;
-      tabs.querySelectorAll(".etab").forEach((x) => x.classList.toggle("on", x === b));
-      view.querySelectorAll(".tab-pane, #tab-overview").forEach((p) => p.classList.remove("on"));
-      const target = b.dataset.tab === "overview" ? ind : document.getElementById("tab-" + b.dataset.tab);
-      if (target) target.classList.add("on");
+      applyTab(b.dataset.tab, true);
     });
+    function applyTab(id, push) {
+      id = PANES[id] ? id : "profile";
+      tabs.querySelectorAll(".etab").forEach((x) => x.classList.toggle("on", x.dataset.tab === id));
+      view.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("on"));
+      PANES[id].classList.add("on");
+      if (push && location.hash.startsWith("#/entity/")) {
+        const base = location.hash.split("/").slice(0, 3).join("/");
+        history.replaceState(null, "", base + "/" + id);
+      }
+    }
 
     view.appendChild(tabs);
-    view.appendChild(ind);
     view.appendChild(regPane);
+    view.appendChild(ownPane);
     view.appendChild(pplPane);
+    view.appendChild(grpPane);
     view.appendChild(riskSection);
+    view.appendChild(ipPaneEl);
     view.appendChild(licPane);
     view.appendChild(graphSection);
+    view.appendChild(trade);
+    applyTab(cur, false);
     graphSection.addEventListener("click", async (evt) => {
       const b = evt.target.closest("[data-gdepth]");
       if (!b) return;

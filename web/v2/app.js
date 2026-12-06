@@ -46,13 +46,37 @@
   }
 
   const NAV = [
-    { id: "dashboard", key: "nav.dashboard", hash: "#/" },
-    { id: "company", key: "nav.company", hash: "#/companies" },
-    { id: "network", key: "nav.network", hash: "#/network", needs: true },
-    { id: "report", key: "nav.report", hash: "#/report", needs: true },
-    { id: "opportunities", key: "nav.opp", hash: "#/opportunities", needs: true },
-    { id: "watchlist", key: "nav.watchlist", hash: "#/watchlist" },
-    { id: "coverage", key: "nav.coverage", hash: "#/coverage" },
+    { id: "overview", key: "nav.overview", hash: "#/", icon: "dashboard" },
+    { id: "enterprise", key: "nav.enterprise", icon: "company", children: [
+      { id: "enterprises", key: "nav.enterprises", hash: "#/enterprises" },
+      { id: "people", key: "nav.people", hash: "#/people" },
+      { id: "groups", key: "nav.groups", hash: "#/groups" },
+      { id: "trade", key: "nav.trade", hash: "#/trade/overview", children: [
+        { id: "t-overview", key: "trade.overview", hash: "#/trade/overview" },
+        { id: "t-records", key: "trade.records", hash: "#/trade/records" },
+        { id: "t-products", key: "trade.products", hash: "#/trade/products" },
+        { id: "t-partners", key: "trade.partners", hash: "#/trade/partners" },
+        { id: "t-buyers", key: "trade.buyers", hash: "#/trade/buyers" },
+        { id: "t-markets", key: "trade.markets", hash: "#/trade/markets" },
+        { id: "t-trends", key: "trade.trends", hash: "#/trade/trends" },
+      ]},
+    ]},
+    { id: "network", key: "nav.network", hash: "#/network", icon: "network" },
+    { id: "risk", key: "nav.risk", icon: "risk", children: [
+      { id: "r-overview", key: "risk.overview", hash: "#/risk/overview" },
+      { id: "r-legal", key: "risk.legal", hash: "#/risk/legal" },
+      { id: "r-regulatory", key: "risk.regulatory", hash: "#/risk/regulatory" },
+      { id: "r-business", key: "risk.business", hash: "#/risk/business" },
+      { id: "r-relation", key: "risk.relation", hash: "#/risk/relation" },
+    ]},
+    { id: "advisor", key: "nav.advisor", hash: "#/advisor", icon: "report" },
+    { id: "monitor", key: "nav.monitor", icon: "watchlist", children: [
+      { id: "m-watch", key: "monitor.watchlist", hash: "#/monitor/watchlist" },
+      { id: "m-updates", key: "monitor.updates", hash: "#/monitor/updates" },
+      { id: "m-alerts", key: "monitor.alerts", hash: "#/monitor/alerts" },
+      { id: "m-changes", key: "monitor.changes", hash: "#/monitor/changes" },
+    ]},
+    { id: "coverage", key: "nav.coverage", hash: "#/coverage", icon: "coverage" },
   ];
   const ICONS = {
     dashboard: '<path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/>',
@@ -60,25 +84,56 @@
     network: '<path d="M12 3a3 3 0 1 1-2.6 4.5L6.8 9.2a3 3 0 1 1 0 5.6l2.6 1.7A3 3 0 1 1 12 18a3 3 0 0 1 2.6-1.5l2.6-1.7a3 3 0 1 1 0-5.6l-2.6-1.7A3 3 0 0 1 12 3z"/>',
     report: '<path d="M5 3h9l5 5v13H5V3zm8 1.5V9h4.5L13 4.5zM7 12h10v1.6H7V12zm0 3.4h10V17H7v-1.6z"/>',
     watchlist: '<path d="M12 2l2.9 6.1 6.6.9-4.8 4.7 1.2 6.6L12 17.8 6.1 20.3l1.2-6.6L2.5 9l6.6-.9L12 2z"/>',
+    risk: '<path d="M12 2 2 20h20L12 2zm0 5 6.5 11h-13L12 7zm-1 4v4h2v-4h-2zm0 5v2h2v-2h-2z"/>',
     coverage: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2c1.9 0 3.6.7 4.9 1.8L9 13.7V7.1A7.9 7.9 0 0 1 12 4zm-8 8c0-1.6.5-3.1 1.3-4.4l7.4 7.4H6.4A7.9 7.9 0 0 1 4 12zm3.1 5.2 3.9-3.9v6.4a7.9 7.9 0 0 1-3.9-2.5z"/>',
     opportunities: '<path d="M11 3a8 8 0 1 0 4.9 14.3l4.4 4.4 1.4-1.4-4.4-4.4A8 8 0 0 0 11 3zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm0 2.6v4.8l3.4 2 1-1.6-2.6-1.5V7.6H11z"/>',
   };
 
+  function navOpenState() {
+    try { return JSON.parse(localStorage.getItem("gti.navopen") || "{}"); } catch (e) { return {}; }
+  }
+  function saveNavOpen(o) { localStorage.setItem("gti.navopen", JSON.stringify(o)); }
+
   function renderNav(active) {
     const host = $("#nav");
-    host.innerHTML = NAV.map((item) => {
-      const disabled = item.needs && !state.uid;
-      const cls = ["nav-item", item.id === active ? "active" : "", disabled ? "disabled" : ""].join(" ").trim();
-      return `<div class="${cls}" data-nav="${item.id}" title="${disabled ? esc(T("nav.need")) : ""}">
-        <svg class="ic" viewBox="0 0 24 24" fill="currentColor">${ICONS[item.id]}</svg>
-        <span>${esc(T(item.key))}</span></div>`;
-    }).join("");
-    $$(".nav-item", host).forEach((node) => {
+    const open = navOpenState();
+    const activeParent = NAV.find((n) => n.id === active ||
+      (n.children || []).some((c) => c.id === active || (c.children || []).some((g) => g.id === active)));
+    if (activeParent && activeParent.children) open[activeParent.id] = true;
+
+    const item = (n, depth) => {
+      const isOpen = !!open[n.id];
+      const hasKids = !!(n.children && n.children.length);
+      const on = n.id === active;
+      return `<div class="nav-item${on ? " active" : ""}${hasKids ? " has-kids" : ""}" data-nav="${n.id}" data-depth="${depth}">
+          ${depth === 0 ? `<svg class="ic" viewBox="0 0 24 24" fill="currentColor">${ICONS[n.icon] || ICONS.company}</svg>` : ""}
+          <span class="nav-t">${esc(T(n.key))}</span>
+          ${hasKids ? `<span class="caret${isOpen ? " open" : ""}">&#9656;</span>` : ""}
+        </div>
+        ${hasKids && isOpen ? n.children.map((c) => item(c, depth + 1)).join("") : ""}`;
+    };
+    host.innerHTML = NAV.map((n) => item(n, 0)).join("");
+
+    host.querySelectorAll(".nav-item").forEach((node) => {
       node.addEventListener("click", () => {
-        const item = NAV.find((n) => n.id === node.getAttribute("data-nav"));
-        if (!item) return;
-        if (item.needs && !state.uid) { toast(T("nav.need")); return; }
-        location.hash = item.hash;
+        const id = node.getAttribute("data-nav");
+        const find = (nodes) => {
+          for (const n of nodes) {
+            if (n.id === id) return n;
+            if (n.children) { const r = find(n.children); if (r) return r; }
+          }
+          return null;
+        };
+        const n = find(NAV);
+        if (!n) return;
+        if (n.children && n.children.length) {
+          const st = navOpenState();
+          st[n.id] = !st[n.id];
+          saveNavOpen(st);
+          renderNav(active);
+          return;
+        }
+        if (n.hash) location.hash = n.hash;
       });
     });
   }
@@ -192,6 +247,12 @@
       if (parts[1]) state["_" + parts[0]] = parts[1];
       return parts[0];
     }
+    if (parts[0] === "trade") { state._trade = parts[1] || "overview"; return "trade"; }
+    if (parts[0] === "risk") { state._risk = parts[1] || "overview"; return "risk"; }
+    if (parts[0] === "monitor") { state._mon = parts[1] || "watchlist"; return "monitor"; }
+    if (parts[0] === "advisor") return "advisor";
+    if (parts[0] === "enterprises") return "companies";
+    if (parts[0] === "people" || parts[0] === "groups") return parts[0];
     if (parts[0] === "network" || parts[0] === "report" || parts[0] === "opportunities") {
       if (parts[1]) { state.uid = parts[1]; localStorage.setItem("gti.uid", parts[1]); }
       return parts[0];
@@ -207,7 +268,15 @@ function route(force) {
   const __mk = document.querySelector(".drawer-mask");
   if (__mk) __mk.setAttribute("hidden", "");
     const page = currentPage();
-    renderNav(page === "entity" ? "company" : page);
+    const NAVMAP = { entity: "enterprises", companies: "enterprises", watchlist: "m-watch",
+                     report: "advisor", opportunities: "advisor" };
+    const sub = page === "trade" ? (state._trade || "overview") : page === "risk" ? (state._risk || "overview")
+              : page === "monitor" ? (state._mon || "watchlist") : null;
+    const activeId = page === "trade" ? (sub === "overview" ? "t-overview" : "t-" + sub)
+                   : page === "risk" ? (sub === "overview" ? "r-overview" : "r-" + sub)
+                   : page === "monitor" ? (sub === "watchlist" ? "m-watch" : "m-" + sub)
+                   : (NAVMAP[page] || page);
+    renderNav(activeId);
     const view = $("#view");
     const crumb = $("#crumb");
     crumb.innerHTML = `<b>${esc(T("app.title"))}</b>`;
@@ -241,8 +310,14 @@ function route(force) {
       if (!gid) { location.hash = "#/companies"; return; }
       return renderGroup(view, gid);
     }
-    if (page === "watchlist") return renderWatchlist(view);
-  if (page === "coverage") return renderCoverage(view);
+    if (page === "trade") return renderTrade(view, sub);
+    if (page === "risk") return renderRisk(view, sub);
+    if (page === "monitor") return renderMonitor(view, sub);
+    if (page === "advisor") return renderAdvisor(view);
+    if (page === "people") return renderPeople(view);
+    if (page === "groups") return renderGroups(view);
+    if (page === "watchlist") { state._mon = "watchlist"; return renderMonitor(view, "watchlist"); }
+    if (page === "coverage") return renderCoverage(view);
     return renderDashboard(view);
   }
 
@@ -527,7 +602,7 @@ function route(force) {
     const q = presetQ || params.get("q") || "";
     view.innerHTML = `
       <div class="page-head">
-        <div><h1>${esc(T("nav.company"))}</h1><p>${esc(T("company.browse.sub"))}</p></div>
+        <div><h1>${esc(T("nav.enterprises"))}</h1><p>${esc(T("company.browse.sub"))}</p></div>
       </div>
       <div class="card" style="margin-bottom:14px">
         <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -1334,6 +1409,236 @@ function relLabel(r) {
     const rowsT = Object.keys(tiers).map((k) => ({ label: T("tier." + k) || k, value: tiers[k] }));
     Charts.bars($("#tiers"), rowsT.map((x) => ({ label: x.label, value: x.value })), { count: true });
     $("#cov-ref").addEventListener("click", () => renderCoverage(view));
+  }
+
+
+  /* ---------------- GTI 6.1 cross-enterprise pages ---------------- */
+
+  function usd(v) { return v == null ? "—" : "$" + Math.round(v).toLocaleString("en-US"); }
+  function miniBars(series, key, color) {
+    const vals = series.map((r) => Number(r[key] || 0));
+    const max = Math.max(1, ...vals);
+    const w = 100 / Math.max(1, series.length);
+    return `<svg viewBox="0 0 100 34" preserveAspectRatio="none" style="width:100%;height:120px">
+      ${series.map((r, i) => {
+        const h = (Number(r[key] || 0) / max) * 30;
+        return `<rect x="${(i * w).toFixed(2)}" y="${(31 - h).toFixed(2)}" width="${(w * 0.66).toFixed(2)}" height="${h.toFixed(2)}" fill="${color}"></rect>`;
+      }).join("")}
+    </svg>`;
+  }
+  function simpleTable(head, rows, emptyText) {
+    return `<table class="tbl"><thead><tr>${head.map((h, i) => `<th class="${i > 0 ? "r" : ""}">${esc(h)}</th>`).join("")}</tr></thead>
+      <tbody>${rows.length ? rows.join("") : `<tr><td colspan="${head.length}"><div class="empty">${esc(emptyText || "—")}</div></td></tr>`}</tbody></table>`;
+  }
+
+  async function renderPeople(view) {
+    const PAGE = 25;
+    let offset = 0, q = "", total = 0;
+    view.innerHTML = `<div class="page-head"><div><h1>${esc(T("people.title"))}</h1><p>${esc(T("people.sub"))}</p></div></div>
+      <div class="card"><div class="toolbar"><input id="pq" placeholder="${esc(T("people.ph"))}"><button id="pgo" class="btn">${esc(T("common.search"))}</button>
+      <span class="mut" id="pcount"></span></div><div id="ptbl"></div></div>`;
+    async function load() {
+      const d = await get("/persons?q=" + encodeURIComponent(q) + "&limit=" + PAGE + "&offset=" + offset);
+      total = d.total;
+      $("#pcount").textContent = T("common.n_results", { n: total });
+      const rows = d.items.map((r) => `<tr data-uid="${esc(r.person_uid)}" class="rowlink">
+        <td><b>${esc(r.name)}</b><div class="sub">${esc(r.name_en || "")}</div></td>
+        <td class="r">${r.companies || 0}</td><td>${esc(r.top_company || "—")}</td>
+        <td>${esc(r.country || "")}${r.province ? " · " + esc(r.province) : ""}</td>
+        <td class="r">${r.birth_year || "—"}</td></tr>`).join("");
+      $("#ptbl").innerHTML = simpleTable([T("people.name"), T("people.companies"), T("people.top"), T("people.country"), T("people.born")], [rows], T("common.empty"));
+      $("#ptbl").querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/person/" + tr.dataset.uid; }));
+    }
+    $("#pgo").addEventListener("click", () => { q = $("#pq").value.trim(); offset = 0; load(); });
+    $("#pq").addEventListener("keydown", (e) => { if (e.key === "Enter") { q = $("#pq").value.trim(); offset = 0; load(); } });
+    await load();
+  }
+
+  async function renderGroups(view) {
+    view.innerHTML = `<div class="page-head"><div><h1>${esc(T("groups.title"))}</h1><p>${esc(T("groups.sub"))}</p></div></div>
+      <div class="card"><div class="toolbar"><input id="gq" placeholder="${esc(T("groups.ph"))}"><button id="ggo" class="btn">${esc(T("common.search"))}</button></div><div id="gtbl"></div></div>`;
+    async function load() {
+      const q = ($("#gq") && $("#gq").value.trim()) || "";
+      const d = await get("/groups?q=" + encodeURIComponent(q) + "&limit=50");
+      const rows = d.items.map((g) => `<tr data-gid="${esc(g.group_id)}" class="rowlink">
+        <td><b>${esc(g.name)}</b><div class="sub">${esc(g.core_company || "")}</div></td>
+        <td class="r">${g.members}</td><td class="r">${g.subsidiaries || 0}</td>
+        <td class="r">${g.countries}</td><td class="r">${g.industries}</td></tr>`).join("");
+      $("#gtbl").innerHTML = simpleTable([T("groups.name"), T("groups.members"), T("groups.subs"), T("groups.countries"), T("groups.industries")], [rows], T("common.empty"));
+      $("#gtbl").querySelectorAll("tr[data-gid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/group/" + tr.dataset.gid; }));
+    }
+    $("#ggo").addEventListener("click", load);
+    $("#gq").addEventListener("keydown", (e) => { if (e.key === "Enter") load(); });
+    await load();
+  }
+
+  async function renderTrade(view, sub) {
+    sub = sub || "overview";
+    const head = `<div class="page-head"><div><h1>${esc(T("trade.title"))}</h1><p>${esc(T("trade.sub"))}</p></div></div>`;
+    const tabs = ["overview", "records", "products", "partners", "buyers", "markets", "trends"];
+    const nav = `<div class="subtabs">${tabs.map((t) => `<a class="subtab${t === sub ? " on" : ""}" href="#/trade/${t}">${esc(T("trade." + t))}</a>`).join("")}</div>`;
+    view.innerHTML = head + nav + `<div id="trade-body"><div class="empty">${esc(T("common.loading"))}</div></div>`;
+    const body = $("#trade-body");
+
+    if (sub === "overview") {
+      const d = await get("/trade/overview");
+      body.innerHTML = `<div class="kpis">
+        ${[["trade.kpi.value", usd(d.totals.value)], ["trade.kpi.records", num(d.totals.records)], ["trade.kpi.companies", num(d.totals.companies)], ["trade.kpi.products", num(d.totals.products)]]
+          .map(([k, v]) => `<div class="card kpi"><div class="k">${esc(T(k))}</div><div class="v">${esc(v)}</div></div>`).join("")}
+        </div>
+        <div class="grid-2" style="margin-top:14px">
+          <div class="card"><div class="card-head"><div><h3>${esc(T("trade.trends"))}</h3><div class="sub">${esc(T("trade.monthly"))}</div></div></div><div style="padding:12px 16px">${miniBars(d.monthly, "export_usd", "#0f7f8a")}</div></div>
+          <div class="card"><div class="card-head"><div><h3>${esc(T("trade.partners"))}</h3></div></div>
+            ${simpleTable([T("trade.market"), T("trade.value")], d.countries.map((c) => `<tr><td>${esc(c.code)}</td><td class="r">${usd(c.usd)}</td></tr>`), "—")}</div>
+        </div>`;
+      return;
+    }
+    if (sub === "records") {
+      const d = await get("/trade/records?limit=60");
+      body.innerHTML = `<div class="card">${simpleTable([T("trade.date"), T("trade.company"), T("trade.direction"), T("trade.partner"), T("trade.hs"), T("trade.value")],
+        d.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.month)}</td><td>${esc(r.entity_name)}</td>
+          <td>${esc(T("trade.dir." + (String(r.direction).toLowerCase().startsWith("e") ? "export" : "import")))}</td>
+          <td>${esc(r.partner_country || "")}</td><td>${esc(r.hs_code || "")}</td><td class="r">${usd(r.amount_usd)}</td></tr>`), "—")}
+        <div class="note">${esc(T("trade.showing", { n: d.items.length, total: d.total }))}</div></div>`;
+      body.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
+      return;
+    }
+    if (sub === "products") {
+      const d = await get("/trade/products?limit=30");
+      body.innerHTML = `<div class="card">${simpleTable([T("trade.hs"), T("trade.chapter"), T("trade.companies"), T("trade.records"), T("trade.value")],
+        d.items.map((r) => `<tr><td>${esc(r.hs_code)}</td><td>${esc(r.chapter)}</td><td class="r">${r.companies}</td><td class="r">${r.records}</td><td class="r">${usd(r.usd)}</td></tr>`), "—")}</div>`;
+      return;
+    }
+    if (sub === "partners") {
+      const d = await get("/trade/partners?limit=30");
+      body.innerHTML = `<div class="card">${simpleTable([T("trade.partner"), T("trade.records"), T("trade.companies"), T("trade.export"), T("trade.import")],
+        d.items.map((r) => `<tr><td>${esc(r.code)}</td><td class="r">${r.records}</td><td class="r">${r.companies}</td><td class="r">${usd(r.export_usd)}</td><td class="r">${usd(r.import_usd)}</td></tr>`), "—")}</div>`;
+      return;
+    }
+    if (sub === "buyers") {
+      const [b, s] = await Promise.all([get("/trade/buyers?limit=25"), get("/trade/suppliers?limit=25")]);
+      body.innerHTML = `<div class="grid-2">
+        <div class="card"><div class="card-head"><div><h3>${esc(T("trade.top_buyers"))}</h3></div></div>
+          ${simpleTable([T("trade.name"), T("trade.country"), T("trade.value")], b.items.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.country_code || "")}</td><td class="r">${usd(r.usd)}</td></tr>`), "—")}</div>
+        <div class="card"><div class="card-head"><div><h3>${esc(T("trade.top_suppliers"))}</h3></div></div>
+          ${simpleTable([T("trade.supplier"), T("trade.country"), T("trade.value")], s.items.map((r) => `<tr><td>${esc(r.supplier_uid || "—")}</td><td>${esc(r.supplier_country || "")}</td><td class="r">${usd(r.usd)}</td></tr>`), "—")}</div>
+      </div>`;
+      return;
+    }
+    if (sub === "markets") {
+      const d = await get("/trade/markets?limit=30");
+      body.innerHTML = `<div class="card">${simpleTable([T("trade.market"), T("trade.exporters"), T("trade.records"), T("trade.value")],
+        d.items.map((r) => `<tr><td>${esc(r.code)}</td><td class="r">${r.exporters}</td><td class="r">${r.records}</td><td class="r">${usd(r.usd)}</td></tr>`), "—")}</div>`;
+      return;
+    }
+    const d = await get("/trade/trends");
+    body.innerHTML = `<div class="card"><div class="card-head"><div><h3>${esc(T("trade.trends"))}</h3><div class="sub">${esc(T("trade.monthly"))}</div></div></div>
+      <div style="padding:14px 18px">${miniBars(d.items, "export_usd", "#0f7f8a")}</div>
+      ${simpleTable([T("trade.date"), T("trade.export"), T("trade.import"), T("trade.records")],
+        d.items.slice(-12).reverse().map((r) => `<tr><td>${esc(r.month)}</td><td class="r">${usd(r.export_usd)}</td><td class="r">${usd(r.import_usd)}</td><td class="r">${r.records}</td></tr>`), "—")}</div>`;
+  }
+
+  async function renderRisk(view, sub) {
+    sub = sub || "overview";
+    const tabs = ["overview", "legal", "regulatory", "business", "relation"];
+    const head = `<div class="page-head"><div><h1>${esc(T("risk.title"))}</h1><p>${esc(T("risk.sub"))}</p></div></div>`;
+    const nav = `<div class="subtabs">${tabs.map((t) => `<a class="subtab${t === sub ? " on" : ""}" href="#/risk/${t}">${esc(T("risk." + t))}</a>`).join("")}</div>`;
+    view.innerHTML = head + nav + `<div id="risk-body"><div class="empty">${esc(T("common.loading"))}</div></div>`;
+    const body = $("#risk-body");
+
+    if (sub === "overview") {
+      const d = await get("/risk/overview");
+      body.innerHTML = `<div class="kpis">
+        ${[["risk.kpi.events", d.totals.events], ["risk.kpi.legal", d.totals.legal], ["risk.kpi.penalties", d.totals.penalties], ["risk.kpi.ip", d.totals.ip]]
+          .map(([k, v]) => `<div class="card kpi"><div class="k">${esc(T(k))}</div><div class="v">${num(v)}</div></div>`).join("")}</div>
+        <div class="grid-2" style="margin-top:14px">
+          <div class="card"><div class="card-head"><div><h3>${esc(T("risk.top"))}</h3></div></div>
+            ${simpleTable([T("risk.company"), T("risk.events")], d.top_companies.map((r) => `<tr data-uid="${esc(r.uid)}" class="rowlink"><td>${esc(r.entity_name)}</td><td class="r">${r.events}</td></tr>`), "—")}</div>
+          <div class="card"><div class="card-head"><div><h3>${esc(T("risk.recent"))}</h3></div></div>
+            ${simpleTable([T("risk.date"), T("risk.type"), T("risk.company")], d.recent.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(T("ev.type." + r.event_type, {}) || r.event_type)}</td><td>${esc(r.entity_name || "")}</td></tr>`), "—")}</div>
+        </div><div class="note">${esc(d.disclaimer)}</div>`;
+      body.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
+      return;
+    }
+    if (sub === "relation") {
+      const d = await get("/risk/relationships?limit=20");
+      body.innerHTML = `<div class="card">${simpleTable([T("groups.name"), T("groups.members"), T("risk.events")],
+        d.items.map((r) => `<tr data-gid="${esc(r.group_id)}" class="rowlink"><td>${esc(r.group_name)}</td><td class="r">${r.members}</td><td class="r">${r.events}</td></tr>`), "—")}<div class="note">${esc(d.note)}</div></div>`;
+      body.querySelectorAll("tr[data-gid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/group/" + tr.dataset.gid; }));
+      return;
+    }
+    if (sub === "regulatory") {
+      const [ev, pen] = await Promise.all([get("/risk/events?category=regulatory&limit=30"), get("/risk/penalties?limit=20")]);
+      body.innerHTML = `<div class="card"><div class="card-head"><div><h3>${esc(T("risk.penalties"))}</h3></div></div>
+        ${simpleTable([T("risk.date"), T("risk.company"), T("risk.reason"), T("risk.amount")], pen.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.decided_at)}</td><td>${esc(r.entity_name || "")}</td><td>${esc(r.reason || "")}</td><td class="r">${usd(r.amount_usd)}</td></tr>`), "—")}</div>
+        <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("risk.reg_events"))}</h3></div></div>
+        ${simpleTable([T("risk.date"), T("risk.type"), T("risk.company")], ev.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(T("ev.type." + r.event_type, {}) || r.event_type)}</td><td>${esc(r.entity_name || "")}</td></tr>`), "—")}</div>`;
+      body.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
+      return;
+    }
+    if (sub === "legal") {
+      const [c, ev] = await Promise.all([get("/risk/legal-cases?limit=25"), get("/risk/events?category=legal&limit=25")]);
+      body.innerHTML = `<div class="card"><div class="card-head"><div><h3>${esc(T("risk.cases"))}</h3></div></div>
+        ${simpleTable([T("risk.date"), T("risk.company"), T("risk.cause"), T("risk.amount"), T("risk.status")], c.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.filed_at)}</td><td>${esc(r.entity_name || "")}</td><td>${esc(r.cause || "")}</td><td class="r">${usd(r.amount_usd)}</td><td>${esc(r.status || "")}</td></tr>`), "—")}</div>
+        <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("risk.legal_events"))}</h3></div></div>
+        ${simpleTable([T("risk.date"), T("risk.type"), T("risk.company")], ev.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(T("ev.type." + r.event_type, {}) || r.event_type)}</td><td>${esc(r.entity_name || "")}</td></tr>`), "—")}</div>`;
+      body.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
+      return;
+    }
+    const d = await get("/risk/events?category=business&limit=40");
+    body.innerHTML = `<div class="card">${simpleTable([T("risk.date"), T("risk.type"), T("risk.company"), T("risk.severity")],
+      d.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(T("ev.type." + r.event_type, {}) || r.event_type)}</td><td>${esc(r.entity_name || "")}</td><td class="r">${esc(String(r.severity || ""))}</td></tr>`), "—")}</div>`;
+    body.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
+  }
+
+  async function renderMonitor(view, sub) {
+    sub = sub || "watchlist";
+    if (sub === "watchlist") return renderWatchlist(view);
+    const tabs = ["watchlist", "updates", "alerts", "changes"];
+    const head = `<div class="page-head"><div><h1>${esc(T("monitor.title"))}</h1><p>${esc(T("monitor.sub"))}</p></div></div>`;
+    const nav = `<div class="subtabs">${tabs.map((t) => `<a class="subtab${t === sub ? " on" : ""}" href="#/monitor/${t}">${esc(T("monitor." + t))}</a>`).join("")}</div>`;
+    view.innerHTML = head + nav + `<div id="mon-body"><div class="empty">${esc(T("common.loading"))}</div></div>`;
+    const body = $("#mon-body");
+    const list = wlLoad();
+    if (!list.length) { body.innerHTML = `<div class="card"><div class="empty">${esc(T("wl.empty"))}</div></div>`; return; }
+
+    const collected = [];
+    for (const it of list.slice(0, 12)) {
+      try {
+        const d = await get("/entities/" + encodeURIComponent(it.uid) + "/events?limit=8");
+        (d.items || []).forEach((e) => collected.push(Object.assign({ company: it.name, uid: it.uid }, e)));
+      } catch (err) { /* skip */ }
+    }
+    let rows = collected;
+    if (sub === "alerts") rows = collected.filter((e) => Number(e.severity || 0) >= 3);
+    if (sub === "changes") rows = collected.filter((e) => /change/.test(String(e.event_type || "")));
+    rows = rows.sort((a, b) => String(b.event_date).localeCompare(String(a.event_date)));
+    body.innerHTML = `<div class="card"><div class="card-head"><div><h3>${esc(T("monitor." + sub))}</h3><div class="sub">${esc(T("monitor.demo_note"))}</div></div></div>
+      ${simpleTable([T("risk.date"), T("risk.company"), T("risk.type"), T("risk.severity")],
+        rows.slice(0, 60).map((r) => `<tr data-uid="${esc(r.uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(r.company)}</td><td>${esc(T("ev.type." + r.event_type, {}) || r.event_type)}</td><td class="r">${esc(String(r.severity || ""))}</td></tr>`), T("common.empty"))}</div>`;
+    body.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
+  }
+
+  async function renderAdvisor(view) {
+    view.innerHTML = `<div class="page-head"><div><h1>${esc(T("advisor.title"))}</h1><p>${esc(T("advisor.sub"))}</p></div></div>
+      <div class="card"><div class="toolbar"><input id="aq" placeholder="${esc(T("advisor.ph"))}"><button id="ago" class="btn">${esc(T("common.search"))}</button></div>
+      <div class="note">${esc(T("advisor.note"))}</div><div id="acards" class="grid-3" style="margin-top:10px"></div></div>`;
+    const d = await get("/entities?limit=8&sort=trade");
+    $("#acards").innerHTML = (d.items || []).map((e) => `<button class="card entity-card" data-uid="${esc(e.uid)}">
+        <div class="k">${esc(e.country_code || "")} · ${esc(e.industry || "")}</div>
+        <div class="nm">${esc(e.entity_name)}</div>
+        <div class="sub">${esc(e.english_name || "")}</div>
+        <div class="vals"><span>${esc(T("adv.out.export"))} <b>${usd(e.export_usd)}</b></span></div>
+      </button>`).join("");
+    $("#acards").querySelectorAll("[data-uid]").forEach((b) => b.addEventListener("click", () => { location.hash = "#/report/" + b.dataset.uid; }));
+    $("#ago").addEventListener("click", async () => {
+      const q = $("#aq").value.trim();
+      if (!q) return;
+      const r = await get("/search?q=" + encodeURIComponent(q) + "&limit=5");
+      const hit = (r.items || []).find((x) => x.type === "entity");
+      if (hit) location.hash = "#/report/" + (hit.uid || hit.entity_uid);
+      else toast(T("common.empty"));
+    });
   }
 
   /* ---------------- boot ---------------- */

@@ -696,3 +696,36 @@ th{position:sticky;top:0;z-index:2}
   .band-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .net-wrap { height: 420px; }
 }
+
+
+/* ---------- GTI 6.1 information architecture ---------- */
+.nav-item { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 9px; cursor: pointer; color: #cfe0ee; }
+.nav-item:hover { background: rgba(255,255,255,.06); }
+.nav-item.active { background: rgba(15,127,138,.22); color: #fff; }
+.nav-item .nav-t { flex: 1; font-size: 12.8px; line-height: 1.25; }
+.nav-item[data-depth="1"] { padding-left: 30px; }
+.nav-item[data-depth="1"] .nav-t { font-size: 12.2px; color: #b9cfdf; }
+.nav-item[data-depth="2"] { padding-left: 46px; }
+.nav-item[data-depth="2"] .nav-t { font-size: 11.8px; color: #a8c1d4; }
+.nav-item[data-depth="1"].active .nav-t, .nav-item[data-depth="2"].active .nav-t { color: #fff; }
+.nav-item .caret { font-size: 9px; opacity: .65; transition: transform .15s; }
+.nav-item .caret.open { transform: rotate(90deg); }
+.subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
+.subtab { padding: 6px 12px; border-radius: 999px; border: 1px solid #d8e2ec; background: #fff;
+          color: #34506a; font-size: 12.2px; text-decoration: none; }
+.subtab:hover { border-color: #0f7f8a; color: #0f7f8a; }
+.subtab.on { background: #0b2138; border-color: #0b2138; color: #fff; }
+.rowlink { cursor: pointer; }
+.rowlink:hover { background: #f3f8fb; }
+.entity-card { text-align: left; cursor: pointer; border: 1px solid #e2eaf2; background: #fff; padding: 14px; border-radius: 12px; }
+.entity-card:hover { border-color: #0f7f8a; box-shadow: 0 4px 14px rgba(11,33,56,.08); }
+.entity-card .nm { font-weight: 700; margin: 6px 0 2px; color: #0b2138; }
+.entity-card .k { font-size: 11px; color: #6B7C8C; text-transform: uppercase; letter-spacing: .04em; }
+.entity-card .vals { margin-top: 8px; font-size: 12px; color: #34506a; }
+
+
+/* ---------- 6.1 KPI grid ---------- */
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .kpis { grid-template-columns: 1fr; } }
+.kpis .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
