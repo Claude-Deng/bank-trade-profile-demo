@@ -23,7 +23,7 @@ while (_y, _m) <= (2026, 9):
         _y, _m = _y + 1, 1
 
 app = FastAPI(
-    title="GTI — Global Enterprise Intelligence",
+    title="GEI — Global Enterprise Intelligence",
     description=("Global Enterprise Intelligence platform: company identity, ownership, "
                  "people, corporate relationships, legal and compliance events, intellectual "
                  "property, licences and business/trade activity. Demo data is synthetic."),

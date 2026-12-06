@@ -32,13 +32,17 @@ See `GTI_DEMO_1_3.md`; screenshots in `docs/shots/demo13/`.
 
 ---
 
-# GTI — Global Enterprise Intelligence · 全球企业情报
+# GEI — Global Enterprise Intelligence · 全球企业情报
 
 **Global Enterprise Intelligence Platform**
 发现企业 · 理解关系 · 识别风险 · 发现商机
 *Discover companies. Understand relationships. Identify risks. Reveal business opportunities.*
 
-GTI 面向全球企业、银行、投资机构与商业服务机构，把企业身份、股权、人员、集团关系、法律事件、知识产权、经营许可与贸易活动整合为一张可追溯的企业情报网络。贸易数据是其中一个重要维度，不再是产品的全部。
+GEI（Global Enterprise Intelligence，全球企业情报）面向全球企业、银行、投资机构与商业服务机构，把企业身份、股权、人员、集团关系、法律事件、知识产权、经营许可与贸易活动整合为一张可追溯的企业情报网络。
+
+> A Global Enterprise Intelligence Platform. 发现企业 · 理解关系 · 识别风险 · 发现商机。
+
+贸易数据是 GEI 的重要能力，但不代表产品整体定位。GTI（Global Trade Intelligence）为历史产品名称，仅保留在历史文档与内部标识中。
 
 **这是演示数据，不是真实企业数据。** 企业名称、统一社会信用代码、报关记录、诉讼与知识产权条目全部由脚本合成，与任何真实主体无关；对外材料必须保留"演示数据 / synthetic"标注。
 

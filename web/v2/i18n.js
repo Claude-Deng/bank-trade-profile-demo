@@ -503,8 +503,8 @@ window.I18N = {
     "common.all_countries": "All countries",
     "company.id_chip": "ID",
     "company.kpi.top_note": "Largest: {label} at {share}",
-    "app.title": "Global Enterprise Intelligence",
-    "app.sub": "Discover companies. Understand relationships. Identify risks. Reveal opportunities.",
+    "app.title": "GEI — Global Enterprise Intelligence",
+    "app.sub": "A Global Enterprise Intelligence Platform. Discover companies · Understand relationships · Identify risks · Reveal opportunities.",
     "app.demo": "Synthetic demo data",
     "app.demo.long": "Synthetic demo dataset — not real market data",
     "dash.kpi.records": "Trade records",
@@ -712,7 +712,7 @@ window.I18N = {
     "cov.identity": "Identity tiers",
     "cov.identity.sub": "How each entity was identified",
     "cov.sources": "Sources",
-    "foot.note": "GTI 6.0 · synthetic dataset · for demonstration only",
+    "foot.note": "GEI 6.1 · synthetic dataset · for demonstration only",
     "foot.coverage": "Data coverage",
   
     // ---- opportunity discovery ----
@@ -900,6 +900,7 @@ window.I18N = {
     "tab.group": "Group & Related Entities",
     "tab.ownership": "Ownership & Control",
     "tab.license": "Licences & Permits",
+    "app.platform": "A Global Enterprise Intelligence Platform.",
 },
   vi: {
     "nav.overview": "Tổng quan toàn cầu",
@@ -1418,8 +1419,8 @@ window.I18N = {
     "common.all_countries": "Tất cả quốc gia",
     "company.id_chip": "ID",
     "company.kpi.top_note": "Lớn nhất: {label} {share}",
-    "app.title": "Tình báo doanh nghiệp toàn cầu",
-    "app.sub": "Khám phá doanh nghiệp. Hiểu quan hệ. Nhận diện rủi ro. Mở ra cơ hội.",
+    "app.title": "GEI — Tình báo doanh nghiệp toàn cầu",
+    "app.sub": "Nền tảng tình báo doanh nghiệp toàn cầu. Khám phá doanh nghiệp · Hiểu mối quan hệ · Nhận diện rủi ro · Khám phá cơ hội.",
     "app.demo": "Dữ liệu tổng hợp",
     "app.demo.long": "Bộ dữ liệu tổng hợp — không phải số liệu thị trường thật",
     "dash.kpi.records": "Bản ghi thương mại",
@@ -1613,7 +1614,7 @@ window.I18N = {
     "cov.identity.sub": "Cách xác định danh tính của từng doanh nghiệp",
     "cov.identity": "Phân loại định danh",
     "cov.sources": "Nguồn",
-    "foot.note": "GTI 6.1 · dữ liệu tổng hợp · chỉ để trình diễn",
+    "foot.note": "GEI 6.1 · dữ liệu tổng hợp · chỉ để trình diễn",
     "foot.coverage": "Độ phủ dữ liệu",
   
     // ---- opportunity discovery ----
@@ -1801,6 +1802,7 @@ window.I18N = {
     "tab.group": "Tập đoàn & bên liên quan",
     "tab.ownership": "Sở hữu & kiểm soát",
     "tab.license": "Giấy phép & chứng nhận",
+    "app.platform": "Nền tảng tình báo doanh nghiệp toàn cầu.",
 },
   zh: {
     "nav.overview": "全球情报总览",
@@ -2305,8 +2307,8 @@ window.I18N = {
     "common.all_countries": "全部国家",
     "company.id_chip": "编号",
     "company.kpi.top_note": "最大：{label} {share}",
-    "app.title": "全球企业情报",
-    "app.sub": "发现企业 · 理解关系 · 识别风险 · 发现商机",
+    "app.title": "GEI — 全球企业情报",
+    "app.sub": "全球企业情报平台。发现企业 · 理解关系 · 识别风险 · 发现商机。",
     "app.demo": "合成演示数据",
     "app.demo.long": "合成演示数据集 —— 非真实市场数据",
     "dash.kpi.records": "贸易记录",
@@ -2514,7 +2516,7 @@ window.I18N = {
     "cov.identity.sub": "每家主体是如何识别的",
     "cov.identity": "身份档位",
     "cov.sources": "来源",
-    "foot.note": "GTI 6.1 · 合成数据 · 仅用于演示",
+    "foot.note": "GEI 6.1 · 合成数据 · 仅用于演示",
     "foot.coverage": "数据覆盖",
   
     // ---- opportunity discovery ----
@@ -2702,6 +2704,7 @@ window.I18N = {
     "tab.group": "集团与关联企业",
     "tab.ownership": "股权与控制人",
     "tab.license": "经营许可",
+    "app.platform": "全球企业情报平台。",
 }
 };
 window.L = function (lang, key, vars) {

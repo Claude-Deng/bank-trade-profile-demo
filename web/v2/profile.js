@@ -403,7 +403,7 @@ function ipPane(ip) {
       <div style="padding:8px 12px 16px"><svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
         ${lines}
         <circle cx="${cx}" cy="${cy}" r="22" fill="#102A43" />
-        <text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="9" fill="#ffffff" font-weight="700">GTI</text>
+        <text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="9" fill="#ffffff" font-weight="700">GEI</text>
         ${circles}
       </svg><div class="legendline">${esc(T("gr.legend"))}</div></div></div>`;
   }
