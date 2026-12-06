@@ -35,7 +35,9 @@
     if (document.getElementById("gti-tabs-style")) return;
     const css = `
     .gnode text{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
-  .etabs{display:flex;gap:26px;border-bottom:1px solid #e3e9f0;margin:18px 0 18px;flex-wrap:wrap}
+  .etabs{display:flex;gap:22px;border-bottom:1px solid #e3e9f0;margin:18px 0 18px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.etabs::-webkit-scrollbar{display:none}
+.etab{flex:0 0 auto}
     .etab{border:0;background:none;padding:10px 2px;font:600 13.5px/1.2 var(--font,inherit);color:#5b6f82;cursor:pointer;position:relative}
     .etab .n{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:9px;background:#eef3f8;color:#33506b;font-size:11px}
     .etab.on{color:#102a43}
@@ -498,7 +500,7 @@ function ipPane(ip) {
       <div class="card-tools">
         <button class="btn ghost sm${dep === 1 ? " on" : ""}" data-gdepth="1">${esc(T("gr.depth1"))}</button>
         <button class="btn ghost sm${dep === 2 ? " on" : ""}" data-gdepth="2">${esc(T("gr.depth2"))}</button>
-        <a class="btn ghost sm" href="#/network/${esc((graph.center || {}).uid || "")}?from=graph">${esc(T("gr.trade"))}</a>
+        <a class="btn ghost sm" href="#/network/${esc((graph.center || {}).uid || "")}?from=graph&returnTo=${encodeURIComponent("#/entity/" + ((graph.center || {}).uid || "") + "/graph")}">${esc(T("gr.trade"))}</a>
       </div></div>
       <div style="padding:8px 12px 16px"><svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
         ${lines}
@@ -582,6 +584,7 @@ function ipPane(ip) {
 
     const panes = {};
     const body = document.getElementById("ent-panes") || view;
+    body.innerHTML = "";  // drop the first-paint placeholder, keep the shell
     ["overview", "profile", "ownership", "people", "group", "graph", "legal", "ip", "licences", "trade"].forEach((id) => {
       const el = document.createElement("section");
       el.className = "tab-pane";
@@ -597,15 +600,16 @@ function ipPane(ip) {
       id = PANES[id] ? id : "overview";
       tabs.querySelectorAll(".etab").forEach((x) => x.classList.toggle("on", x.dataset.tab === id));
       Object.entries(panes).forEach(([k, el]) => el.classList.toggle("on", k === id));
-      if (id === "trade" && typeof window.__companyCharts === "function") {
-        requestAnimationFrame(() => window.__companyCharts());
+      if (id === "trade") {
+        if (typeof window.__companyCharts === "function") requestAnimationFrame(() => window.__companyCharts());
+        if (typeof window.__companyAfter === "function") requestAnimationFrame(() => window.__companyAfter());
       }
       if (location.hash.startsWith("#/entity/")) {
         const parts = location.hash.split("/");
         const base = parts.slice(0, 3).join("/");
         const target = base + "/" + id;
         if (location.hash !== target) {
-          if (push) history.pushState({ tab: id }, "", target);
+          if (push) history.pushState({ tab: id, entity: uid }, "", target);
           else history.replaceState({ tab: id }, "", target);
         }
       }

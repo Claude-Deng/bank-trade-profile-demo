@@ -684,6 +684,8 @@ th{position:sticky;top:0;z-index:2}
   .kpis, .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .grid-2, .grid-3, .intel-band .row { grid-template-columns: 1fr !important; }
   .etabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .etabs { display: flex; }
+  .etab { flex: 0 0 auto; }
   .etabs::-webkit-scrollbar { display: none; }
   .etab { white-space: nowrap; }
   .tbl, .table-wrap { display: block; overflow-x: auto; white-space: nowrap; max-width: 100%; }
@@ -852,5 +854,5 @@ th{position:sticky;top:0;z-index:2}
 #clist.is-loading::after{content:"";position:absolute;inset:0;cursor:progress}
 .etab .n{display:inline-block;margin-left:5px;font-size:10.5px;color:var(--muted);font-weight:600}
 
-.etabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.etabs{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .etabs .etab{flex:0 0 auto}

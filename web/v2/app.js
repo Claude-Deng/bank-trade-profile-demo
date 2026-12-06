@@ -351,7 +351,7 @@ function route(force) {
     }
     if (page === "network") {
       const nUid = __h.parts[1] || "";
-      return afterRender(renderNetwork(view, nUid, qs.get("from")));
+      return afterRender(renderNetwork(view, nUid, qs.get("from"), qs.get("returnTo")));
     }
     if (page === "report") {
       if (!state.uid) { toast(T("nav.need")); location.hash = "#/companies"; return; }
@@ -883,13 +883,13 @@ async function renderWatchlist(view) {
 
 function companySkeleton() {
     const tabs = Array.from({ length: 10 }).map(() => `<span class="skel skel-tab"></span>`).join("");
-    return `<div class="card" style="margin-bottom:14px"><div class="identity">
+    return `<div id="ent-identity"><div class="card" style="margin-bottom:14px"><div class="identity">
         <div style="min-width:0;flex:1">
           <div class="skel skel-line" style="width:42%;height:26px"></div>
           <div class="skel skel-line" style="width:26%"></div>
           <div class="skel skel-line" style="width:62%;margin-top:12px"></div>
           <div class="skel skel-line" style="width:38%"></div>
-        </div></div></div>
+        </div></div></div></div>
       <div id="ent-panes">
         <div class="etabs">${tabs}</div>
         <div class="card"><div class="skel skel-line" style="width:28%"></div>
@@ -1020,7 +1020,9 @@ async function renderCompany(view, uid, __seqGuard) {
     const identityHtml = cut > 0 ? pageHtml.slice(0, cut) : pageHtml;
     const tradeMarkup = cut > 0 ? pageHtml.slice(cut) : "";
     const tradeHtml = `<div class="stack">${tradeMarkup}<div id="market-intel" class="stack"></div></div>`;
-    view.innerHTML = identityHtml + '<div id="ent-panes"></div>';
+    const ident = document.getElementById("ent-identity");
+    if (ident) ident.innerHTML = identityHtml;
+    else view.innerHTML = identityHtml + '<div id="ent-panes"></div>';
 
     const wlBtn = $("#wl-toggle");
     if (wlBtn) wlBtn.addEventListener("click", () => {
@@ -1075,7 +1077,23 @@ async function renderCompany(view, uid, __seqGuard) {
 
   /* ---------------- network ---------------- */
 
-  async function renderNetwork(view, uid, from) {
+  const ENTITY_TABS = ["overview", "profile", "ownership", "people", "group", "graph", "legal", "ip", "licences", "trade"];
+
+  function networkBackTarget(uid, from, returnTo) {
+    const fallback = "#/entity/" + uid + "/graph";
+    if (returnTo) {
+      try {
+        const r = decodeURIComponent(returnTo);
+        if (r.indexOf("#/entity/" + uid + "/") === 0) {
+          const tab = r.split("/")[3];
+          if (ENTITY_TABS.indexOf(tab) >= 0) return "#/entity/" + uid + "/" + tab;
+        }
+      } catch (e) { /* malformed returnTo falls through */ }
+    }
+    return from === "trade" ? "#/entity/" + uid + "/trade" : fallback;
+  }
+
+  async function renderNetwork(view, uid, from, returnTo) {
     if (!uid) {
       view.innerHTML = `
         <div class="page-head"><div><h1>${esc(T("nav.network"))}</h1><p>${esc(T("net.pick.sub"))}</p></div></div>
@@ -1135,7 +1153,7 @@ async function renderCompany(view, uid, __seqGuard) {
       </div>`;
 
     $("#net-back").addEventListener("click", () => {
-      location.hash = "#/entity/" + uid + "/" + (from === "trade" ? "trade" : "graph");
+      location.hash = networkBackTarget(uid, from, returnTo);
     });
     $("#net-report").addEventListener("click", () => { location.hash = "#/report"; });
     Graph.render($("#graph"), data, {
@@ -1809,6 +1827,20 @@ function usd(v) { return v == null ? "—" : "$" + Math.round(v).toLocaleString(
     wireSearch();
     route();
     window.addEventListener("hashchange", () => route());
+    window.addEventListener("popstate", () => {
+      // Tab entries are pushed with {tab, entity}; restore them in place so a
+      // back/forward inside one company never re-renders the whole profile.
+      if (location.hash.indexOf("#/entity/") === 0 && window.__applyEntityTab && state.uid) {
+        const parts = location.hash.split("/");
+        const uid = parts[2] || "";
+        const tab = (parts[3] || "overview").toLowerCase();
+        if (uid === state.uid && ENTITY_TABS.indexOf(tab) >= 0) {
+          window.__applyEntityTab(tab, false);
+          return;
+        }
+      }
+      route();
+    });
   }
 
   boot();

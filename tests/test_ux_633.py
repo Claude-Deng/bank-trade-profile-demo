@@ -45,7 +45,7 @@ def test_tab_switch_does_not_refetch():
 
 def test_tabs_use_push_state_and_expose_api():
     s = js("profile.js")
-    assert "history.pushState({ tab: id }" in s
+    assert "history.pushState({ tab: id, entity: uid }" in s
     assert "window.__applyEntityTab = applyTab" in s
 
 
@@ -64,8 +64,9 @@ def test_scroll_memory_is_keyed_per_hash():
 
 def test_network_back_path_is_from_aware():
     app = js("app.js")
-    assert 'qs.get("from")' in app
-    assert 'from === "trade" ? "trade" : "graph"' in app
+    assert 'qs.get("returnTo")' in app
+    assert 'from === "trade" ? "#/entity/" + uid + "/trade"' in app
+    assert "function networkBackTarget(uid, from, returnTo)" in app
     prof = js("profile.js")
     assert "?from=graph" in prof
 
@@ -85,8 +86,10 @@ def test_nav_updates_in_place_when_signature_matches():
 
 
 def test_etabs_do_not_wrap():
-    css = io.open(ROOT / "web" / "v2" / "app.css", encoding="utf-8").read()
-    assert ".etabs{flex-wrap:nowrap" in css.replace(" ", "")
+    css = io.open(ROOT / "web" / "v2" / "app.css", encoding="utf-8").read().replace(" ", "")
+    assert ".etabs{display:flex;flex-wrap:nowrap" in css
+    prof = js("profile.js").replace(" ", "")
+    assert ".etabs{display:flex" in prof and "flex-wrap:nowrap" in prof
 
 
 def test_skeleton_styles_exist_and_respect_reduced_motion():
