@@ -34,7 +34,7 @@ def test_i18n_brand_and_positioning_in_three_languages():
                    "Nền tảng tình báo doanh nghiệp toàn cầu",
                    "全球企业情报平台"]:
         assert phrase in src, phrase
-    assert len(re.findall(r"GEI 6\.\d+(?:\.\d+)? ·", src)) >= 3, "footer version per language"
+    assert len(re.findall(r"GEI 6\.\d+(?:\.\d+)* ·", src)) >= 3, "footer version per language"
     assert "GTI 6.1 ·" not in src
 
 
