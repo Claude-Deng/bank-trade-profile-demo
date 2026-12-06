@@ -119,7 +119,7 @@ Chromium (ego), `?v=180`, 1440×900 unless noted.
 
 ## 13. GitHub Actions
 
-Recorded after the push (see delivery message): run id + conclusion.
+Run `47622954504` on `ca61774` (branch `main`): **success**.
 
 ## 14. Unresolved / partial
 
@@ -138,5 +138,6 @@ Recorded after the push (see delivery message): run id + conclusion.
 
 ## 16. Commit
 
-- Implementation commit: `PENDING` (this report is committed with it).
+- Implementation commit: `ca61774` — `fix(gei-6.3.3.1): single-pass company DOM, tab history sync, validated returnTo`
+- CI: `47622954504` success; local full suite `359 passed`.
 - Base: `666bc5e`.
