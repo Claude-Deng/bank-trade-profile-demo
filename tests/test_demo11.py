@@ -39,10 +39,15 @@ def main():
     check("eight core featured", len(featured) >= 8 and all(u.startswith("vn-core-") for u in featured[:8]),
           str(featured[:8]))
 
+    # GEI 6.3.2: the enterprise register now defaults to the global dataset;
+    # country scoping is explicit. The demo carries 808 VN and 1,138 global entities.
     st, e = get("/v1/entities?limit=5")
-    check("register defaults to VN", st == 200 and all(i["country_code"] == "VN" for i in e["items"]))
-    st, e2 = get("/v1/entities?limit=5&country=ALL")
-    check("register country filter kept", e2["total"] > e["total"])
+    check("register defaults to global", st == 200 and e["total"] == 1138,
+          "total=%s" % e.get("total"))
+    st, ev = get("/v1/entities?limit=5&country=VN")
+    check("register country filter kept",
+          st == 200 and ev["total"] == 808 and all(i["country_code"] == "VN" for i in ev["items"]),
+          "vn=%s" % ev.get("total"))
 
     stories = {
         "vn-core-01": ("growth", lambda x: x["monthly"][-1]["export_usd"] > 2.0 * x["monthly"][0]["export_usd"]),
