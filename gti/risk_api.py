@@ -11,6 +11,8 @@ from fastapi import APIRouter, Query
 
 router = APIRouter(prefix="/v1/risk", tags=["risk"])
 
+DISCLAIMER = "Synthetic demo events; not a regulatory filing."
+
 LEGAL = ("court_case", "judgment", "investigation", "arbitration", "lawsuit", "ip_dispute")
 REGULATORY = ("administrative_penalty", "safety_penalty", "environmental_penalty", "tax_penalty",
               "customs_penalty", "regulatory_action", "licence_revoked", "product_recall")
@@ -167,3 +169,28 @@ def relationships(limit: int = Query(20, ge=1, le=100)):
             HAVING events > 0 ORDER BY events DESC LIMIT ?""", (limit,)).fetchall()
     return {"items": [dict(r) for r in rows],
             "note": "Relationship risk is the sum of member events; it is not a legal finding."}
+
+
+@router.get("/monitor/events")
+def monitor_events(uids: str = Query(""), sub: str = Query("updates"), limit: int = Query(60, ge=1, le=200)):
+    """Single-query feed for the monitoring centre (watchlist uids supplied by the client)."""
+    con = _con()
+    ids = [u.strip() for u in uids.split(",") if u.strip()][:50]
+    if not ids:
+        return {"items": [], "sub": sub, "disclaimer": DISCLAIMER}
+    marks = ",".join("?" * len(ids))
+    params = list(ids)
+    extra = ""
+    if sub == "alerts":
+        extra = " AND e.severity >= 3"
+    elif sub == "changes":
+        extra = " AND (lower(e.event_type) LIKE '%change%' OR lower(e.event_type) LIKE '%shareholder%' OR lower(e.event_type) LIKE '%capital%')"
+    rows = con.execute(
+        f"""SELECT e.event_id, e.event_date, e.event_type, e.category, e.title_zh, e.title_en,
+                   e.severity, e.amount_usd, x.uid AS entity_uid, x.entity_name
+              FROM entity_events e LEFT JOIN entities x ON x.entity_id = e.entity_id
+             WHERE x.uid IN ({marks}){extra}
+             ORDER BY e.event_date DESC LIMIT ?""",
+        params + [limit]).fetchall()
+    items = [dict(r) for r in rows]
+    return {"items": items, "sub": sub, "count": len(items), "disclaimer": DISCLAIMER}

@@ -1613,7 +1613,7 @@ window.I18N = {
     "cov.identity.sub": "Cách xác định danh tính của từng doanh nghiệp",
     "cov.identity": "Phân loại định danh",
     "cov.sources": "Nguồn",
-    "foot.note": "GTI 6.0 · dữ liệu tổng hợp · chỉ để trình diễn",
+    "foot.note": "GTI 6.1 · dữ liệu tổng hợp · chỉ để trình diễn",
     "foot.coverage": "Độ phủ dữ liệu",
   
     // ---- opportunity discovery ----
@@ -2514,7 +2514,7 @@ window.I18N = {
     "cov.identity.sub": "每家主体是如何识别的",
     "cov.identity": "身份档位",
     "cov.sources": "来源",
-    "foot.note": "GTI 6.0 · 合成数据 · 仅用于演示",
+    "foot.note": "GTI 6.1 · 合成数据 · 仅用于演示",
     "foot.coverage": "数据覆盖",
   
     // ---- opportunity discovery ----

@@ -1414,7 +1414,14 @@ function relLabel(r) {
 
   /* ---------------- GTI 6.1 cross-enterprise pages ---------------- */
 
-  function usd(v) { return v == null ? "—" : "$" + Math.round(v).toLocaleString("en-US"); }
+  function statusLabel(v) {
+  if (!v) return "—";
+  const key = "ev.status." + v;
+  const t = T(key);
+  return t && t !== key ? t : v;
+}
+
+function usd(v) { return v == null ? "—" : "$" + Math.round(v).toLocaleString("en-US"); }
   function miniBars(series, key, color) {
     const vals = series.map((r) => Number(r[key] || 0));
     const max = Math.max(1, ...vals);
@@ -1555,7 +1562,7 @@ function relLabel(r) {
           <div class="card"><div class="card-head"><div><h3>${esc(T("risk.top"))}</h3></div></div>
             ${simpleTable([T("risk.company"), T("risk.events")], d.top_companies.map((r) => `<tr data-uid="${esc(r.uid)}" class="rowlink"><td>${esc(r.entity_name)}</td><td class="r">${r.events}</td></tr>`), "—")}</div>
           <div class="card"><div class="card-head"><div><h3>${esc(T("risk.recent"))}</h3></div></div>
-            ${simpleTable([T("risk.date"), T("risk.type"), T("risk.company")], d.recent.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(T("ev.type." + r.event_type, {}) || r.event_type)}</td><td>${esc(r.entity_name || "")}</td></tr>`), "—")}</div>
+            ${simpleTable([T("risk.date"), T("risk.type"), T("risk.company")], d.recent.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(T("ev.type." + r.event_type) || r.event_type)}</td><td>${esc(r.entity_name || "")}</td></tr>`), "—")}</div>
         </div><div class="note">${esc(d.disclaimer)}</div>`;
       body.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
       return;
@@ -1572,22 +1579,22 @@ function relLabel(r) {
       body.innerHTML = `<div class="card"><div class="card-head"><div><h3>${esc(T("risk.penalties"))}</h3></div></div>
         ${simpleTable([T("risk.date"), T("risk.company"), T("risk.reason"), T("risk.amount")], pen.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.decided_at)}</td><td>${esc(r.entity_name || "")}</td><td>${esc(r.reason || "")}</td><td class="r">${usd(r.amount_usd)}</td></tr>`), "—")}</div>
         <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("risk.reg_events"))}</h3></div></div>
-        ${simpleTable([T("risk.date"), T("risk.type"), T("risk.company")], ev.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(T("ev.type." + r.event_type, {}) || r.event_type)}</td><td>${esc(r.entity_name || "")}</td></tr>`), "—")}</div>`;
+        ${simpleTable([T("risk.date"), T("risk.type"), T("risk.company")], ev.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(T("ev.type." + r.event_type) || r.event_type)}</td><td>${esc(r.entity_name || "")}</td></tr>`), "—")}</div>`;
       body.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
       return;
     }
     if (sub === "legal") {
       const [c, ev] = await Promise.all([get("/risk/legal-cases?limit=25"), get("/risk/events?category=legal&limit=25")]);
       body.innerHTML = `<div class="card"><div class="card-head"><div><h3>${esc(T("risk.cases"))}</h3></div></div>
-        ${simpleTable([T("risk.date"), T("risk.company"), T("risk.cause"), T("risk.amount"), T("risk.status")], c.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.filed_at)}</td><td>${esc(r.entity_name || "")}</td><td>${esc(r.cause || "")}</td><td class="r">${usd(r.amount_usd)}</td><td>${esc(r.status || "")}</td></tr>`), "—")}</div>
+        ${simpleTable([T("risk.date"), T("risk.company"), T("risk.cause"), T("risk.amount"), T("risk.status")], c.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.filed_at)}</td><td>${esc(r.entity_name || "")}</td><td>${esc(r.cause || "")}</td><td class="r">${usd(r.amount_usd)}</td><td>${esc(statusLabel(r.status))}</td></tr>`), "—")}</div>
         <div class="card" style="margin-top:14px"><div class="card-head"><div><h3>${esc(T("risk.legal_events"))}</h3></div></div>
-        ${simpleTable([T("risk.date"), T("risk.type"), T("risk.company")], ev.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(T("ev.type." + r.event_type, {}) || r.event_type)}</td><td>${esc(r.entity_name || "")}</td></tr>`), "—")}</div>`;
+        ${simpleTable([T("risk.date"), T("risk.type"), T("risk.company")], ev.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(T("ev.type." + r.event_type) || r.event_type)}</td><td>${esc(r.entity_name || "")}</td></tr>`), "—")}</div>`;
       body.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
       return;
     }
     const d = await get("/risk/events?category=business&limit=40");
     body.innerHTML = `<div class="card">${simpleTable([T("risk.date"), T("risk.type"), T("risk.company"), T("risk.severity")],
-      d.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(T("ev.type." + r.event_type, {}) || r.event_type)}</td><td>${esc(r.entity_name || "")}</td><td class="r">${esc(String(r.severity || ""))}</td></tr>`), "—")}</div>`;
+      d.items.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(T("ev.type." + r.event_type) || r.event_type)}</td><td>${esc(r.entity_name || "")}</td><td class="r">${esc(String(r.severity || ""))}</td></tr>`), "—")}</div>`;
     body.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
   }
 
@@ -1602,20 +1609,15 @@ function relLabel(r) {
     const list = wlLoad();
     if (!list.length) { body.innerHTML = `<div class="card"><div class="empty">${esc(T("wl.empty"))}</div></div>`; return; }
 
-    const collected = [];
-    for (const it of list.slice(0, 12)) {
-      try {
-        const d = await get("/entities/" + encodeURIComponent(it.uid) + "/events?limit=8");
-        (d.items || []).forEach((e) => collected.push(Object.assign({ company: it.name, uid: it.uid }, e)));
-      } catch (err) { /* skip */ }
-    }
-    let rows = collected;
-    if (sub === "alerts") rows = collected.filter((e) => Number(e.severity || 0) >= 3);
-    if (sub === "changes") rows = collected.filter((e) => /change/.test(String(e.event_type || "")));
-    rows = rows.sort((a, b) => String(b.event_date).localeCompare(String(a.event_date)));
+    let rows = [];
+    try {
+      const uids = list.slice(0, 12).map((x) => x.uid).join(",");
+      const d = await get("/risk/monitor/events?sub=" + encodeURIComponent(sub) + "&uids=" + encodeURIComponent(uids) + "&limit=60");
+      rows = (d.items || []).map((e) => Object.assign({ company: e.entity_name, uid: e.entity_uid }, e));
+    } catch (err) { rows = []; }
     body.innerHTML = `<div class="card"><div class="card-head"><div><h3>${esc(T("monitor." + sub))}</h3><div class="sub">${esc(T("monitor.demo_note"))}</div></div></div>
       ${simpleTable([T("risk.date"), T("risk.company"), T("risk.type"), T("risk.severity")],
-        rows.slice(0, 60).map((r) => `<tr data-uid="${esc(r.uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(r.company)}</td><td>${esc(T("ev.type." + r.event_type, {}) || r.event_type)}</td><td class="r">${esc(String(r.severity || ""))}</td></tr>`), T("common.empty"))}</div>`;
+        rows.slice(0, 60).map((r) => `<tr data-uid="${esc(r.uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(r.company)}</td><td>${esc(T("ev.type." + r.event_type) || r.event_type)}</td><td class="r">${esc(String(r.severity || ""))}</td></tr>`), T("common.empty"))}</div>`;
     body.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
   }
 

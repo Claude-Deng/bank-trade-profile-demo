@@ -82,7 +82,7 @@
 - ego 实测（1600×1100）：7 个一级菜单正确；企业情报/风险/监控二级展开正确；
   企业页 8 个页签；`/trade/7` 与 `/risk/5` 与 `/monitor/4` 子页均渲染数据（rows > 0）；
   旧路由 `#/companies`、`#/watchlist`、`#/report/{uid}` 正常。
-- GitHub Actions：见本次推送后的运行结果（工作流含迁移自检、API 健康检查、7 个脚本套件）。
+- GitHub Actions：`gti-ci` 在 6.1 主提交（f9b450b）上绿；本轮 UI 文案/监控接口的补充提交推送后再次验证。
 
 ## 8. 未完成事项
 
