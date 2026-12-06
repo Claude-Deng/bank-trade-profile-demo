@@ -97,6 +97,13 @@
   function renderNav(active) {
     const host = $("#nav");
     const open = navOpenState();
+    const sig = (state.lang || "zh") + "|" + active + "|" + Object.keys(open).filter((k) => open[k]).sort().join(",");
+    if (host.dataset.sig === sig && host.children.length) {
+      host.querySelectorAll(".nav-item").forEach((n) => n.classList.toggle("active", n.getAttribute("data-nav") === active));
+      const on = host.querySelector(".nav-item.active");
+      if (on && on.scrollIntoView) { try { on.scrollIntoView({ block: "nearest" }); } catch (e) { /* ignore */ } }
+      return;
+    }
     const activeParent = NAV.find((n) => n.id === active ||
       (n.children || []).some((c) => c.id === active || (c.children || []).some((g) => g.id === active)));
     if (activeParent && activeParent.children) open[activeParent.id] = true;
@@ -113,6 +120,7 @@
         ${hasKids && isOpen ? n.children.map((c) => item(c, depth + 1)).join("") : ""}`;
     };
     host.innerHTML = NAV.map((n) => item(n, 0)).join("");
+    host.dataset.sig = sig;
     const actNode = host.querySelector(".nav-item.active");
     if (actNode && actNode.scrollIntoView) {
       try { actNode.scrollIntoView({ block: "nearest" }); } catch (e) { /* ignore */ }
@@ -273,6 +281,38 @@
   }
 
   let ROUTE_SEQ = 0;
+  let LAST_HASH = location.hash;
+  const SCROLL_KEY = "gti.scroll";
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  function scrollMap() {
+    try { return JSON.parse(sessionStorage.getItem(SCROLL_KEY) || "{}") || {}; } catch (e) { return {}; }
+  }
+  function saveScroll() {
+    try {
+      const m = scrollMap();
+      m[LAST_HASH] = window.scrollY;
+      const keys = Object.keys(m);
+      if (keys.length > 30) delete m[keys[0]];
+      sessionStorage.setItem(SCROLL_KEY, JSON.stringify(m));
+    } catch (e) { /* ignore */ }
+  }
+  function restoreScroll() {
+    try {
+      const y = scrollMap()[location.hash];
+      if (typeof y === "number" && Math.abs(window.scrollY - y) > 4) window.scrollTo(0, y);
+    } catch (e) { /* ignore */ }
+  }
+  function afterRender(p) {
+    const done = () => {
+      const settle = () => { restoreScroll(); LAST_HASH = location.hash; };
+      requestAnimationFrame(settle);
+      setTimeout(settle, 120);
+      setTimeout(settle, 320);
+    };
+    if (p && typeof p.then === "function") p.then(done, done); else done();
+    return p;
+  }
+
 function route(force) {
   const __seq = ++ROUTE_SEQ;
   const __dr = document.querySelector(".drawer");
@@ -293,18 +333,25 @@ function route(force) {
     renderNav(activeId);
     const view = $("#view");
     const crumb = $("#crumb");
+    saveScroll();
     crumb.innerHTML = `<b>${esc(T("app.title"))}</b>`;
-    if (page === "dashboard") return renderDashboard(view, qs);
-    if (page === "companies") return renderCompanies(view, qs);
-    if (page === "search") return renderSearchCenter(view, qs);
+    if (page === "dashboard") return afterRender(renderDashboard(view, qs));
+    if (page === "companies") return afterRender(renderCompanies(view, qs));
+    if (page === "search") return afterRender(renderSearchCenter(view, qs));
     if (page === "entity") {
       const uid = __h.parts[1] || state.uid;
-      if (!uid) { location.hash = "#/companies"; return; }
-      return renderCompany(view, uid, __seq);
+      if (!uid) { location.hash = "#/estab"; location.hash = "#/enterprises"; return; }
+      const tab = (__h.parts[2] || "overview").toLowerCase();
+      if (window.__applyEntityTab && state.uid === uid && document.getElementById("ent-tabs")) {
+        window.__applyEntityTab(tab, false);
+        afterRender(null);
+        return;
+      }
+      return afterRender(renderCompany(view, uid, __seq));
     }
     if (page === "network") {
-      if (!state.uid) { toast(T("nav.need")); location.hash = "#/companies"; return; }
-      return renderNetwork(view, state.uid);
+      const nUid = __h.parts[1] || "";
+      return afterRender(renderNetwork(view, nUid, qs.get("from")));
     }
     if (page === "report") {
       if (!state.uid) { toast(T("nav.need")); location.hash = "#/companies"; return; }
@@ -318,22 +365,22 @@ function route(force) {
     if (page === "person") {
       const pid = __h.parts[1] || state._person;
       if (!pid) { location.hash = "#/companies"; return; }
-      return renderPerson(view, pid);
+      return afterRender(renderPerson(view, pid));
     }
     if (page === "group") {
       const gid = __h.parts[1] || state._group;
       if (!gid) { location.hash = "#/companies"; return; }
-      return renderGroup(view, gid);
+      return afterRender(renderGroup(view, gid));
     }
-    if (page === "trade") return renderTrade(view, sub);
-    if (page === "risk") return renderRisk(view, sub);
-    if (page === "monitor") return renderMonitor(view, sub);
-    if (page === "advisor") return renderAdvisor(view);
-    if (page === "people") return renderPeople(view);
-    if (page === "groups") return renderGroups(view);
-    if (page === "watchlist") { state._mon = "watchlist"; return renderMonitor(view, "watchlist"); }
+    if (page === "trade") return afterRender(renderTrade(view, sub));
+    if (page === "risk") return afterRender(renderRisk(view, sub));
+    if (page === "monitor") return afterRender(renderMonitor(view, sub));
+    if (page === "advisor") return afterRender(renderAdvisor(view));
+    if (page === "people") return afterRender(renderPeople(view));
+    if (page === "groups") return afterRender(renderGroups(view));
+    if (page === "watchlist") { state._mon = "watchlist"; return afterRender(renderMonitor(view, "watchlist")); }
     if (page === "coverage") return renderCoverage(view);
-    return renderDashboard(view);
+    return afterRender(renderDashboard(view));
   }
 
   /* ---------------- dashboard ---------------- */
@@ -686,8 +733,13 @@ const OV_POS = {
       if (location.hash !== target) history.replaceState(null, "", target);
     };
 
+    let cseq = 0;
     const load = async () => {
-      $("#clist").innerHTML = `<div class="empty">${esc(T("common.loading"))}</div>`;
+      const my = ++cseq;
+      const host = $("#clist");
+      const first = !host.querySelector("table");
+      host.classList.add("is-loading");
+      if (first) host.innerHTML = `<div class="empty">${esc(T("common.loading"))}</div>`;
       const q = new URLSearchParams({ limit: LIMIT, offset: (st.page - 1) * LIMIT, sort: st.sort });
       if (st.q) q.set("q", st.q);
       if (st.country) q.set("country", st.country);
@@ -695,12 +747,19 @@ const OV_POS = {
       else if (st.industry) q.set("industry", st.industry);
       let d;
       try { d = await get("/entities?" + q.toString()); }
-      catch (e) { $("#clist").innerHTML = `<div class="empty">${esc(String(e.message || e))}</div>`; return; }
+      catch (e) {
+        if (my !== cseq) return;
+        host.classList.remove("is-loading");
+        if (first) host.innerHTML = `<div class="empty">${esc(String(e.message || e))}</div>`;
+        return;
+      }
+      if (my !== cseq) return;
+      host.classList.remove("is-loading");
       sync();
       fillFacets(d);
-      if (!d.items.length) { $("#clist").innerHTML = `<div class="empty">${esc(T("sr.empty", { q: st.q || "—" }))}</div>`; return; }
+      if (!d.items.length) { host.innerHTML = `<div class="empty">${esc(T("sr.empty", { q: st.q || "—" }))}</div>`; return; }
       const pages = Math.max(1, Math.ceil(d.total / d.limit));
-      $("#clist").innerHTML = `
+      host.innerHTML = `
         <table><thead><tr>
           <th>${esc(T("common.company"))}</th><th>${esc(T("common.country"))}</th>
           <th>${esc(T("common.industry"))}</th><th class="num">${esc(T("common.value"))}</th>
@@ -724,6 +783,7 @@ const OV_POS = {
           </span>
         </div>`;
       $$("#clist tbody tr").forEach((tr) => tr.addEventListener("click", () => goEntity(tr.getAttribute("data-uid"))));
+      host.classList.remove("is-loading");
       $("#cprev").addEventListener("click", () => { st.page = Math.max(1, st.page - 1); load(); });
       $("#cnext").addEventListener("click", () => { st.page = st.page + 1; load(); });
     };
@@ -821,17 +881,37 @@ async function renderWatchlist(view) {
   dropEntityTabs();
 }
 
+function companySkeleton() {
+    const tabs = Array.from({ length: 10 }).map(() => `<span class="skel skel-tab"></span>`).join("");
+    return `<div class="card" style="margin-bottom:14px"><div class="identity">
+        <div style="min-width:0;flex:1">
+          <div class="skel skel-line" style="width:42%;height:26px"></div>
+          <div class="skel skel-line" style="width:26%"></div>
+          <div class="skel skel-line" style="width:62%;margin-top:12px"></div>
+          <div class="skel skel-line" style="width:38%"></div>
+        </div></div></div>
+      <div id="ent-panes">
+        <div class="etabs">${tabs}</div>
+        <div class="card"><div class="skel skel-line" style="width:28%"></div>
+          <div class="skel skel-block"></div><div class="skel skel-block" style="height:120px"></div></div>
+      </div>`;
+  }
+
 async function renderCompany(view, uid, __seqGuard) {
-    view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.loading"))}</div></div>`;
-    let e, rel;
-    try { e = await get("/entities/" + encodeURIComponent(uid)); } catch (err) {
+    view.innerHTML = companySkeleton();
+    const eP = get("/entities/" + encodeURIComponent(uid));
+    const relP = get("/entities/" + encodeURIComponent(uid) + "/relations")
+      .catch(() => ({ markets: [], coverage: { markets: 0, buyer_evidence: {} } }));
+    const evP = get("/entities/" + encodeURIComponent(uid) + "/events?limit=120")
+      .catch(() => ({ total: 0, counts: {}, items: [] }));
+    let e;
+    try { e = await eP; } catch (err) {
       view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.notfound"))}</div></div>`;
       return;
     }
     if (__seqGuard !== ROUTE_SEQ) return;
-    // one request to the unified relations layer: partners, coverage, evidence
-    try { rel = await get("/entities/" + encodeURIComponent(uid) + "/relations"); }
-    catch (err) { rel = { markets: [], coverage: { markets: 0, buyer_evidence: {} } }; }
+    const [rel, ev] = await Promise.all([relP, evP]);
+    if (__seqGuard !== ROUTE_SEQ || !location.hash.startsWith("#/entity/")) return;
 
     state.uid = e.uid; localStorage.setItem("gti.uid", e.uid);
     // every trade figure on this page comes from the relations layer
@@ -854,7 +934,7 @@ async function renderCompany(view, uid, __seqGuard) {
     const title = e.legal_name || e.entity_name || e.native_name || uid;
     const subtitle = e.english_name || "";
 
-    view.innerHTML = `
+    const pageHtml = `
       <div class="card" style="margin-bottom:14px">
         <div class="identity">
           <div style="min-width:0">
@@ -936,6 +1016,11 @@ async function renderCompany(view, uid, __seqGuard) {
           <div class="note">${esc(T("company.datastatus"))}: ${esc(e.data_status || "synthetic")}</div>
         </div>
       </div>`;
+    const cut = pageHtml.indexOf('<div class="grid g4"');
+    const identityHtml = cut > 0 ? pageHtml.slice(0, cut) : pageHtml;
+    const tradeMarkup = cut > 0 ? pageHtml.slice(cut) : "";
+    const tradeHtml = `<div class="stack">${tradeMarkup}<div id="market-intel" class="stack"></div></div>`;
+    view.innerHTML = identityHtml + '<div id="ent-panes"></div>';
 
     const wlBtn = $("#wl-toggle");
     if (wlBtn) wlBtn.addEventListener("click", () => {
@@ -949,56 +1034,73 @@ async function renderCompany(view, uid, __seqGuard) {
     const monthly = monthlyRows.map((m) => ({
       month: m.month, export: m.export_usd, import: m.import_usd,
     }));
-    if (monthly.length) {
-      Charts.flow($("#eflow"), monthly, { height: 230, legendExport: T("common.export"), legendImport: T("common.import") });
-    } else {
-      $("#eflow").innerHTML = `<div class="gap-note">${esc(T("company.nodata"))}</div>`;
-    }
-    Charts.bars($("#eprods"), products.slice(0, 6), { percent: false });
-    Charts.bars($("#emarkets"), partnerRows.slice(0, 7), { percent: false });
-
-    const mi = document.createElement("div");
-    mi.id = "market-intel";
-    mi.className = "stack";
-    view.appendChild(mi);
-    renderMarketIntel(uid);
+    let chartsDone = false;
+    window.__companyCharts = () => {
+      if (chartsDone || !document.getElementById("eflow")) return;
+      chartsDone = true;
+      if (monthly.length) {
+        Charts.flow($("#eflow"), monthly, { height: 230, legendExport: T("common.export"), legendImport: T("common.import") });
+      } else {
+        $("#eflow").innerHTML = `<div class="gap-note">${esc(T("company.nodata"))}</div>`;
+      }
+      Charts.bars($("#eprods"), products.slice(0, 6), { percent: false });
+      Charts.bars($("#emarkets"), partnerRows.slice(0, 7), { percent: false });
+      const note = $("#eprod-note");
+      if (note && hasRel) {
+        note.textContent = (synthShare >= 100 ? T("company.products.simulated")
+          : T("company.products.partial", { pct: pct(synthShare) })) + " · " + provText;
+        note.style.color = synthShare >= 100 ? "var(--amber-2)" : "";
+      }
+    };
+    let intelDone = false;
+    window.__companyAfter = () => {
+      if (!intelDone) { intelDone = true; renderMarketIntel(uid); }
+    };
 
     const prov = (e.provenance || rel.provenance || {});
     const synthShare = Number(prov.hs_synthetic_share_pct || 0);
-    const note = $("#eprod-note");
-    if (note) note.style.display = hasRel ? "" : "none";
-    if (note && hasRel) {
-      note.textContent = synthShare >= 100
-        ? T("company.products.simulated")
-        : T("company.products.partial", { pct: pct(synthShare) });
-      note.style.color = synthShare >= 100 ? "var(--amber-2)" : "";
-    }
-    const provRow = document.createElement("div");
-    provRow.className = "note";
-    provRow.style.marginTop = "10px";
-    provRow.style.display = hasRel ? "" : "none";
-    provRow.style.marginTop = "6px";
     const gkey = prov.hs_granularity_key || "unverified";
     const nameStatus = (e.name_translation_status || "legacy_unverified");
-    provRow.textContent = [
+    const provText = [
       T("prov.hs." + gkey, { value: prov.hs_granularity || "—" }),
       T("prov.hs_rows", { n: num(prov.hs_synthetic_rows || 0) }),
       T("prov.fx", { n: num(prov.fx_implied_rows || 0) }),
       T("prov.name", { value: T("prov.name." + nameStatus) }),
     ].join(" · ");
-    $("#eprods").closest(".card").appendChild(provRow);
 
-    let ev = { total: 0, counts: {}, items: [] };
-    try { ev = await get("/entities/" + encodeURIComponent(uid) + "/events?limit=120"); } catch (err) { /* no events */ }
-    if (__seqGuard !== ROUTE_SEQ || !location.hash.startsWith("#/entity/")) return;
     if (window.GTIProfile) {
-      window.GTIProfile.mount(view, { e: e, rel: rel, ev: ev, uid: uid, t: T });
+      window.GTIProfile.mount(view, { e: e, rel: rel, ev: ev, uid: uid, t: T, tradeHtml: tradeHtml });
     }
   }
 
   /* ---------------- network ---------------- */
 
-  async function renderNetwork(view, uid) {
+  async function renderNetwork(view, uid, from) {
+    if (!uid) {
+      view.innerHTML = `
+        <div class="page-head"><div><h1>${esc(T("nav.network"))}</h1><p>${esc(T("net.pick.sub"))}</p></div></div>
+        <div class="card">
+          <div class="toolbar"><input id="netq" placeholder="${esc(T("search.placeholder"))}">
+            <button class="btn" id="netgo">${esc(T("common.search"))}</button></div>
+          <div id="netpick"></div>
+        </div>`;
+      const run = async () => {
+        const q = ($("#netq").value || "").trim();
+        if (!q) return;
+        const host = $("#netpick");
+        host.innerHTML = `<div class="empty">${esc(T("common.loading"))}</div>`;
+        try {
+          const d = await get("/entities?limit=8&q=" + encodeURIComponent(q));
+          host.innerHTML = (d.items || []).map((r) => `<div class="rowline" data-uid="${esc(r.uid)}">
+            <div><b>${esc(r.entity_name)}</b><div class="sub">${esc(r.country_code)} · ${esc(r.industry_label || "")}</div></div>
+            <span class="badge mut">→</span></div>`).join("") || `<div class="empty">${esc(T("sr.empty", { q: q }))}</div>`;
+          $$("#netpick .rowline").forEach((el) => el.addEventListener("click", () => { location.hash = "#/network/" + el.dataset.uid; }));
+        } catch (e) { host.innerHTML = `<div class="empty">${esc(String(e.message || e))}</div>`; }
+      };
+      $("#netgo").addEventListener("click", run);
+      $("#netq").addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+      return;
+    }
     view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.loading"))}</div></div>`;
     let data;
     try { data = await get("/entities/" + encodeURIComponent(uid) + "/network"); } catch (err) {
@@ -1032,7 +1134,9 @@ async function renderCompany(view, uid, __seqGuard) {
         <div class="card net-side" id="net-side"></div>
       </div>`;
 
-    $("#net-back").addEventListener("click", () => { location.hash = "#/entity/" + state.uid; });
+    $("#net-back").addEventListener("click", () => {
+      location.hash = "#/entity/" + uid + "/" + (from === "trade" ? "trade" : "graph");
+    });
     $("#net-report").addEventListener("click", () => { location.hash = "#/report"; });
     Graph.render($("#graph"), data, {
       label: label, money: money, T: T,

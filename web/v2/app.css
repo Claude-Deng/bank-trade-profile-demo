@@ -838,3 +838,19 @@ th{position:sticky;top:0;z-index:2}
 .ov-band h1 { color: #ffffff; font-size: 30px; letter-spacing: -.02em; margin: 6px 0 8px; }
 .ov-band .ov-lede { color: #cfe0ef; }
 .ov-scope { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; flex-wrap: wrap; }
+
+
+/* GEI 6.3.3 — stable shells */
+.skel{display:block;background:linear-gradient(90deg,#eef3f8 25%,#e3ebf3 37%,#eef3f8 63%);background-size:400% 100%;animation:skel 1.4s ease infinite;border-radius:5px}
+.skel-line{height:12px;margin:0 0 10px}
+.skel-tab{width:74px;height:34px;border-radius:8px;display:inline-block;margin-right:8px}
+.skel-block{height:240px;margin:12px 0}
+@keyframes skel{0%{background-position:100% 0}100%{background-position:0 0}}
+@media (prefers-reduced-motion: reduce){.skel{animation:none}}
+#clist{position:relative;transition:opacity .12s ease}
+#clist.is-loading{opacity:.55}
+#clist.is-loading::after{content:"";position:absolute;inset:0;cursor:progress}
+.etab .n{display:inline-block;margin-left:5px;font-size:10.5px;color:var(--muted);font-weight:600}
+
+.etabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.etabs .etab{flex:0 0 auto}

@@ -787,7 +787,7 @@ window.I18N = {
     "cov.identity": "Identity tiers",
     "cov.identity.sub": "How each entity was identified",
     "cov.sources": "Sources",
-    "foot.note": "GEI 6.3 · synthetic dataset · for demonstration only",
+    "foot.note": "GEI 6.3.3 · synthetic dataset · for demonstration only",
     "foot.coverage": "Data coverage",
   
     // ---- opportunity discovery ----
@@ -1764,7 +1764,7 @@ window.I18N = {
     "cov.identity.sub": "Cách xác định danh tính của từng doanh nghiệp",
     "cov.identity": "Phân loại định danh",
     "cov.sources": "Nguồn",
-    "foot.note": "GEI 6.3 · dữ liệu tổng hợp · chỉ để trình diễn",
+    "foot.note": "GEI 6.3.3 · dữ liệu tổng hợp · chỉ để trình diễn",
     "foot.coverage": "Độ phủ dữ liệu",
   
     // ---- opportunity discovery ----
@@ -2741,7 +2741,7 @@ window.I18N = {
     "cov.identity.sub": "每家主体是如何识别的",
     "cov.identity": "身份档位",
     "cov.sources": "来源",
-    "foot.note": "GEI 6.3 · 合成数据 · 仅用于演示",
+    "foot.note": "GEI 6.3.3 · 合成数据 · 仅用于演示",
     "foot.coverage": "数据覆盖",
   
     // ---- opportunity discovery ----
@@ -3211,6 +3211,15 @@ Object.assign(window.I18N.zh, {"risk.col.date": "日期", "risk.col.type": "类�
       "ov3.recent.title": "最新企业情报",
       "ov3.ai.note": "以上要点为基于当前记录的规则信号，尚未接入 LLM 深度分析。"
     }
+  };
+  Object.keys(add).forEach(function (lang) { Object.assign(window.I18N[lang], add[lang]); });
+})();
+
+(function () {
+  var add = {
+    en: { "net.pick.sub": "Pick a company to open its relationship network. Search by name, tax code or English name." },
+    vi: { "net.pick.sub": "Chọn một doanh nghiệp để mở mạng lưới quan hệ. Tìm theo tên, mã số thuế hoặc tên tiếng Anh." },
+    zh: { "net.pick.sub": "选择一家企业查看其关系网络。可按名称、税号或英文名搜索。" }
   };
   Object.keys(add).forEach(function (lang) { Object.assign(window.I18N[lang], add[lang]); });
 })();

@@ -498,7 +498,7 @@ function ipPane(ip) {
       <div class="card-tools">
         <button class="btn ghost sm${dep === 1 ? " on" : ""}" data-gdepth="1">${esc(T("gr.depth1"))}</button>
         <button class="btn ghost sm${dep === 2 ? " on" : ""}" data-gdepth="2">${esc(T("gr.depth2"))}</button>
-        <a class="btn ghost sm" href="#/network/${esc((graph.center || {}).uid || "")}">${esc(T("gr.trade"))}</a>
+        <a class="btn ghost sm" href="#/network/${esc((graph.center || {}).uid || "")}?from=graph">${esc(T("gr.trade"))}</a>
       </div></div>
       <div style="padding:8px 12px 16px"><svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
         ${lines}
@@ -537,174 +537,177 @@ function ipPane(ip) {
 
   /* ---------------- mount ---------------- */
 
-  async function mount(view, ctx) {
-  // never render into a page we have already navigated away from
-  if (location.hash && !location.hash.startsWith("#/entity/")) return;
-    injectStyles();
-    let { e, rel, ev, uid, t } = ctx;
-    const api = window.GTI_API || ((p) => fetch("/v1" + p).then((r) => (r.ok ? r.json() : null)));
-    let intel = null;
-    let reg = null, shs = null, off = null, grp = null, lic = null, lc = null, pen = null, ip = null, graph = null, ext = null;
-    try {
-      const [a, b, c, d, f, g, h, i, j, k, l] = await Promise.all([
-        api("/entities/" + encodeURIComponent(uid) + "/registration"),
-        api("/entities/" + encodeURIComponent(uid) + "/shareholders?size=20"),
-        api("/entities/" + encodeURIComponent(uid) + "/officers?size=20"),
-        api("/entities/" + encodeURIComponent(uid) + "/group"),
-        api("/entities/" + encodeURIComponent(uid) + "/licenses?size=20"),
-        api("/entities/" + encodeURIComponent(uid) + "/legal-cases?size=20"),
-        api("/entities/" + encodeURIComponent(uid) + "/penalties?size=20"),
-        api("/entities/" + encodeURIComponent(uid) + "/ip-assets?size=20"),
-        api("/entities/" + encodeURIComponent(uid) + "/corporate-graph?limit=30"),
-        api("/intelligence/" + encodeURIComponent(uid) + "?months=18"),
-        api("/entities/" + encodeURIComponent(uid) + "/profile-ext"),
-      ]);
-      reg = a; shs = b; off = c; grp = d; lic = f; lc = g; pen = h; ip = i; graph = j; intel = k; ext = l;
-    } catch (err) { /* panes fall back to empty */ }
+  /* Pane registry: id -> builder. Kept as the single source of the ten windows. */
+  const PANES = {
+    overview: overviewPane, profile: profilePane, ownership: ownershipPane,
+    people: peoplePane, group: groupPane, graph: graphSection,
+    legal: riskPane, ip: ipPane, licences: licensesPane, trade: tradePane,
+  };
 
+  function tradePane(html) { return html || ""; }
+
+  function graphSection(uid, e, graph) {
+    return graphPane(graph || { center: { uid: uid, name: (e && e.entity_name) || "" }, nodes: [], edges: [] }, e || { entity_name: "" });
+  }
+
+  function paneSkeleton(lines) {
+    return `<div class="card"><div class="skel skel-line" style="width:38%"></div>` +
+      Array.from({ length: lines || 3 }).map((_, i) =>
+        `<div class="skel skel-line" style="width:${88 - i * 9}%"></div>`).join("") + `</div>`;
+  }
+
+  async function mount(view, ctx) {
+    if (location.hash && !location.hash.startsWith("#/entity/")) return;
+    injectStyles();
+    const { e, rel, ev, uid, tradeHtml } = ctx;
+    const t = ctx.t || T;
+    const api = window.GTI_API || ((p) => fetch("/v1" + p).then((r) => (r.ok ? r.json() : null)));
+    const token = (window.__ENTITY_TOKEN = (window.__ENTITY_TOKEN || 0) + 1);
+    const samePage = () => window.__ENTITY_TOKEN === token && location.hash.startsWith("#/entity/" + uid);
+
+    // ---- 1. structure first: identical geometry to the finished page ----
+    const TABS = [
+      ["overview", T("tab.overview"), null], ["profile", T("tab.profile"), null],
+      ["ownership", T("tab.ownership"), null], ["people", T("tab.people"), null],
+      ["group", T("tab.group"), null], ["graph", T("tab.graph"), null],
+      ["legal", T("tab.legal"), null], ["ip", T("tab.ip"), null],
+      ["licences", T("tab.licences"), null], ["trade", T("tab.trade"), null],
+    ];
+    const cur = (location.hash.split("/")[3] || "overview").toLowerCase();
+    const tabs = document.createElement("div");
+    tabs.className = "etabs";
+    tabs.id = "ent-tabs";
+    tabs.innerHTML = TABS.map(([id, label]) =>
+      `<button class="etab${id === (TABS.some((x) => x[0] === cur) ? cur : "overview") ? " on" : ""}" data-tab="${id}">${esc(label)}</button>`).join("");
+
+    const panes = {};
+    const body = document.getElementById("ent-panes") || view;
+    ["overview", "profile", "ownership", "people", "group", "graph", "legal", "ip", "licences", "trade"].forEach((id) => {
+      const el = document.createElement("section");
+      el.className = "tab-pane";
+      if (id === "graph") el.id = "tab-graph";
+      else el.id = "tab-" + id;
+      el.innerHTML = id === "trade" && tradeHtml ? tradePane(tradeHtml) : paneSkeleton(id === "graph" ? 1 : 4);
+      panes[id] = el;
+    });
+    body.appendChild(tabs);
+    Object.values(panes).forEach((el) => body.appendChild(el));
+
+    function applyTab(id, push) {
+      id = PANES[id] ? id : "overview";
+      tabs.querySelectorAll(".etab").forEach((x) => x.classList.toggle("on", x.dataset.tab === id));
+      Object.entries(panes).forEach(([k, el]) => el.classList.toggle("on", k === id));
+      if (id === "trade" && typeof window.__companyCharts === "function") {
+        requestAnimationFrame(() => window.__companyCharts());
+      }
+      if (location.hash.startsWith("#/entity/")) {
+        const parts = location.hash.split("/");
+        const base = parts.slice(0, 3).join("/");
+        const target = base + "/" + id;
+        if (location.hash !== target) {
+          if (push) history.pushState({ tab: id }, "", target);
+          else history.replaceState({ tab: id }, "", target);
+        }
+      }
+    }
+    window.__applyEntityTab = applyTab;
+    tabs.addEventListener("click", (evt) => {
+      const b = evt.target.closest(".etab");
+      if (b) applyTab(b.dataset.tab, true);
+    });
+    applyTab(TABS.some((x) => x[0] === cur) ? cur : "overview", false);
+
+    // ---- 2. data: every pane resolves on its own; failures stay local ----
+    const [reg, shs, off, grp, lic, lc, pen, ip, graph, intel, ext] = await Promise.all([
+      api("/entities/" + encodeURIComponent(uid) + "/registration"),
+      api("/entities/" + encodeURIComponent(uid) + "/shareholders?size=20"),
+      api("/entities/" + encodeURIComponent(uid) + "/officers?size=20"),
+      api("/entities/" + encodeURIComponent(uid) + "/group"),
+      api("/entities/" + encodeURIComponent(uid) + "/licenses?size=20"),
+      api("/entities/" + encodeURIComponent(uid) + "/legal-cases?size=20"),
+      api("/entities/" + encodeURIComponent(uid) + "/penalties?size=20"),
+      api("/entities/" + encodeURIComponent(uid) + "/ip-assets?size=20"),
+      api("/entities/" + encodeURIComponent(uid) + "/corporate-graph?limit=30"),
+      api("/intelligence/" + encodeURIComponent(uid) + "?months=18"),
+      api("/entities/" + encodeURIComponent(uid) + "/profile-ext"),
+    ]).catch(() => [null, null, null, null, null, null, null, null, null, null, null]);
+    if (!samePage()) return;
+
+    let events = ev || { total: 0, counts: {}, items: [] };
     if (lc && lc.total) {
-      ev = Object.assign({}, ev, {
-        total: (ev.total || 0) + lc.total,
-        counts: Object.assign({}, ev.counts, { judicial: lc.total }),
+      events = Object.assign({}, events, {
+        total: (events.total || 0) + lc.total,
+        counts: Object.assign({}, events.counts, { judicial: lc.total }),
+        items: (events.items || []).concat((lc.items || []).map((c) => ({
+          category: "judicial", event_date: c.closed_at || c.filed_at, severity: 2,
+          title_zh: c.cause, amount_usd: c.amount_usd, status: c.status === "closed" ? "effective" : "pending",
+        }))),
       });
-      ev.items = (ev.items || []).concat((lc.items || []).map((c) => ({
-        category: "judicial", event_date: c.closed_at || c.filed_at, severity: 2,
-        title_zh: c.cause, amount_usd: c.amount_usd, status: c.status === "closed" ? "effective" : "pending",
-      })));
     }
     if (pen && pen.total) {
-      ev = Object.assign({}, ev, {
-        total: (ev.total || 0) + pen.total,
-        counts: Object.assign({}, ev.counts, { admin: Math.max(ev.counts && ev.counts.admin || 0, pen.total) }),
+      events = Object.assign({}, events, {
+        total: (events.total || 0) + pen.total,
+        counts: Object.assign({}, events.counts, { admin: Math.max((events.counts && events.counts.admin) || 0, pen.total) }),
       });
     }
 
-    const trade = document.createElement("div");
-    trade.className = "tab-pane";
-    trade.id = "tab-trade";
-    while (view.children.length > 1) trade.appendChild(view.children[1]);
+    // ---- 3. fill existing containers only (no re-creation, no moving) ----
+    panes.overview.innerHTML = overviewPane(e, rel, events, grp, shs, off, ip, lic, ext, uid);
+    panes.profile.innerHTML = profilePane(reg, ext);
+    let ctrl = null;
+    if (shs && (shs.items || []).length) {
+      const top = [...shs.items].sort((a, b) => (b.share_pct || 0) - (a.share_pct || 0))[0];
+      ctrl = `<div style="font-size:12.5px;line-height:1.7">${esc(t("ov.ctrl.line", { p: top.holder_name, n: ((shs.items || []).find((x) => (x.holder_type || "").toUpperCase() === "P") || {}).holder_name || "—" }))}<br><span class="badge">${esc(t("ov.ctrl.inferred"))}</span></div>`;
+    }
+    panes.ownership.innerHTML = ownershipPane(reg, shs || { items: [], total: 0 }, ctrl);
+    panes.people.innerHTML = peoplePane(off || { items: [], total: 0 });
+    panes.group.innerHTML = groupPane(grp);
+    panes.legal.innerHTML = riskPane(events, lc, pen, intel);
+    panes.ip.innerHTML = ipPane(ip || { items: [], total: 0 });
+    panes.licences.innerHTML = licensesPane(lic || { items: [], total: 0 });
+    panes.graph.innerHTML = PANES.graph(uid, e, graph);
 
-    const ovPane = document.createElement("section");
-    ovPane.className = "tab-pane";
-    ovPane.id = "tab-overview";
-    ovPane.innerHTML = overviewPane(e, rel, ev, grp, shs, off, ip, lic, ext, uid);
+    // counts on tabs, updated in place
+    const counts = {
+      ownership: (shs && shs.total) || null, people: (off && off.total) || null,
+      group: grp && grp.group ? grp.group.member_count : null,
+      legal: events.total || null, ip: (ip && ip.total) || null, licences: (lic && lic.total) || null,
+    };
+    tabs.querySelectorAll(".etab").forEach((b) => {
+      const n = counts[b.dataset.tab];
+      if (n != null && !b.querySelector(".n")) b.insertAdjacentHTML("beforeend", `<span class="n">${n}</span>`);
+      if (n != null) { const el = b.querySelector(".n"); if (el) el.textContent = n; }
+    });
+
+    // ---- 4. charts once, into fixed-height hosts ----
     if (window.Charts) {
       const m = ((rel && rel.monthly) || []).map((x) => ({
         month: x.month || x.period || "",
         export: x.export != null ? x.export : (x.export_usd || 0),
         import: x.import != null ? x.import : (x.import_usd || 0),
       }));
-      const fh = ovPane.querySelector("#ov-flow");
-      if (fh && m.length) Charts.flow(fh, m, { height: 170, legendExport: T("common.export"), legendImport: T("common.import") });
-      const bh = ovPane.querySelector("#ov-bars");
+      const fh = panes.overview.querySelector("#ov-flow");
+      if (fh && m.length) Charts.flow(fh, m, { height: 170, legendExport: t("common.export"), legendImport: t("common.import") });
+      const bh = panes.overview.querySelector("#ov-bars");
       const cov2 = (rel && rel.coverage) || {};
       const ch2 = Number(cov2.export_usd || 0) >= Number(cov2.import_usd || 0) ? (rel.chapters || []) : (rel.sourcing_chapters || []);
       if (bh && ch2.length) Charts.bars(bh, ch2.slice(0, 6).map((x) => ({ label: plabel(x), value: x.usd })), { count: false });
     }
-
-    const regPane = document.createElement("section");
-    regPane.className = "tab-pane";
-    regPane.id = "tab-profile";
-    regPane.innerHTML = profilePane(reg, ext);
-
-    let ctrl = null;
-    if (shs && (shs.items || []).length) {
-      const top = [...shs.items].sort((a, b) => (b.share_pct || 0) - (a.share_pct || 0))[0];
-      ctrl = `<div style="font-size:12.5px;line-height:1.7">${esc(T("ov.ctrl.line", { p: top.holder_name, n: ((shs.items || []).find((x) => (x.holder_type || "").toUpperCase() === "P") || {}).holder_name || "—" }))}<br><span class="badge">${esc(T("ov.ctrl.inferred"))}</span></div>`;
-    }
-    const ownPane = document.createElement("section");
-    ownPane.className = "tab-pane";
-    ownPane.id = "tab-ownership";
-    ownPane.innerHTML = ownershipPane(reg, shs || { items: [], total: 0 }, ctrl);
-
-    const pplPane = document.createElement("section");
-    pplPane.className = "tab-pane";
-    pplPane.id = "tab-people";
-    pplPane.innerHTML = peoplePane(off || { items: [], total: 0 });
-
-    const grpPane = document.createElement("section");
-    grpPane.className = "tab-pane";
-    grpPane.id = "tab-group";
-    grpPane.innerHTML = groupPane(grp);
-
-    const riskSection = document.createElement("section");
-    riskSection.className = "tab-pane";
-    riskSection.id = "tab-legal";
-    riskSection.innerHTML = riskPane(ev, lc, pen, intel);
-
-    const ipPaneEl = document.createElement("section");
-    ipPaneEl.className = "tab-pane";
-    ipPaneEl.id = "tab-ip";
-    ipPaneEl.innerHTML = ipPane(ip || { items: [], total: 0 });
-
-    const licPane = document.createElement("section");
-    licPane.className = "tab-pane";
-    licPane.id = "tab-licences";
-    licPane.innerHTML = licensesPane(lic || { items: [], total: 0 });
-
-    const graphSection = document.createElement("section");
-    graphSection.className = "tab-pane";
-    graphSection.id = "tab-graph";
-    graphSection.innerHTML = graphPane(graph || { center: { uid: uid, name: e.entity_name }, nodes: [], edges: [] }, e);
-
-    const tabs = document.createElement("div");
-    tabs.className = "etabs";
-    const TABS = [
-      ["overview", T("tab.overview"), null],
-      ["profile", T("tab.profile"), null],
-      ["ownership", T("tab.ownership"), (shs ? shs.total : 0) || null],
-      ["people", T("tab.people"), off ? off.total : null],
-      ["group", T("tab.group"), grp && grp.group ? grp.group.member_count : null],
-      ["graph", T("tab.graph"), null],
-      ["legal", T("tab.legal"), ev.total || null],
-      ["ip", T("tab.ip"), ip ? ip.total : null],
-      ["licences", T("tab.licences"), lic ? lic.total : null],
-      ["trade", T("tab.trade"), null],
-    ];
-    const cur = (location.hash.split("/")[3] || "overview").toLowerCase();
-    tabs.innerHTML = TABS.map(([id, label, n]) =>
-      `<button class="etab${id === cur ? " on" : ""}" data-tab="${id}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ""}</button>`).join("");
-
-    const PANES = { overview: ovPane, profile: regPane, ownership: ownPane, people: pplPane, group: grpPane,
-                    graph: graphSection, legal: riskSection, ip: ipPaneEl, licences: licPane, trade: trade };
-    tabs.addEventListener("click", (evt) => {
-      const b = evt.target.closest(".etab");
-      if (!b) return;
-      applyTab(b.dataset.tab, true);
-    });
-    function applyTab(id, push) {
-      id = PANES[id] ? id : "overview";
-      tabs.querySelectorAll(".etab").forEach((x) => x.classList.toggle("on", x.dataset.tab === id));
-      view.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("on"));
-      PANES[id].classList.add("on");
-      if (push && location.hash.startsWith("#/entity/")) {
-        const base = location.hash.split("/").slice(0, 3).join("/");
-        history.replaceState(null, "", base + "/" + id);
-      }
+    if (typeof window.__companyAfter === "function") {
+      try { window.__companyAfter(e, rel); } catch (err) { /* charts/market intel are optional */ }
     }
 
-    view.appendChild(tabs);
-    view.appendChild(ovPane);
-    view.appendChild(regPane);
-    view.appendChild(ownPane);
-    view.appendChild(pplPane);
-    view.appendChild(grpPane);
-    view.appendChild(riskSection);
-    view.appendChild(ipPaneEl);
-    view.appendChild(licPane);
-    view.appendChild(graphSection);
-    view.appendChild(trade);
-    applyTab(cur, false);
-    graphSection.addEventListener("click", async (evt) => {
+    panes.graph.addEventListener("click", async (evt) => {
       const b = evt.target.closest("[data-gdepth]");
       if (!b) return;
       const dep = b.getAttribute("data-gdepth");
+      const myToken = token;
       try {
         const g2 = await (await fetch("/v1/entities/" + encodeURIComponent(uid) + "/corporate-graph?limit=40&depth=" + dep)).json();
-        graphSection.innerHTML = graphPane(g2, e);
+        if (myToken !== window.__ENTITY_TOKEN) return;
+        panes.graph.innerHTML = graphPane(g2, e);
       } catch (err) { /* keep current graph on failure */ }
     });
-    trade.classList.remove("on");
 
     // row → drawer
     view.addEventListener("click", (evt) => {
