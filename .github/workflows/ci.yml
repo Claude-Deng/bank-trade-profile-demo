@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -10,19 +11,28 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.14"
       - name: install
         run: |
           python -m pip install -U pip
-          pip install -r requirements.txt
-          pip install pytest
-      - name: migrate (fresh db)
+          pip install -r requirements-dev.txt
+      - name: versions
+        run: python -c "import fastapi, starlette, httpx2, pytest; print('fastapi', fastapi.__version__, 'starlette', starlette.__version__, 'httpx2', httpx2.__version__)"
+      - name: migrate (fresh db, twice for idempotency)
         env:
           GTI_DB: ${{ github.workspace }}/ci.db
-        run: python scripts/migrate.py
-      - name: tests
         run: |
-          pytest -q tests/test_engines_48b1.py tests/test_market_demand_5a.py \
-            tests/test_buyer_evidence_5a2.py tests/test_event_evidence_5a3.py \
-            tests/test_w2_profile.py tests/test_w3_profile.py \
-            tests/test_risk_signals_5b1.py tests/test_peer_comparison_5b4.py
+          python scripts/migrate.py
+          python scripts/migrate.py
+      - name: pytest
+        env:
+          GTI_DB: ${{ github.workspace }}/demo.db
+        run: pytest -q
+      - name: script suites
+        env:
+          GTI_DB: ${{ github.workspace }}/demo.db
+        run: |
+          for f in test_demo10 test_demo11 test_demo13 test_demo14 test_core_consistency test_identity_vi test_phase1_api; do
+            echo "== $f =="
+            python "tests/$f.py"
+          done

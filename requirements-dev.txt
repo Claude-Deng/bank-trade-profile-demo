@@ -1,0 +1,7 @@
+# Test / CI dependencies. Install with: pip install -r requirements-dev.txt
+-r requirements.txt
+
+pytest>=9,<10
+# Starlette >= 1.0 TestClient talks to an httpx2 transport; without it
+# collection fails with "ModuleNotFoundError: httpx2".
+httpx2>=2.18,<3

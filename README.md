@@ -2,7 +2,8 @@
 
 ```bash
 cd bank_demo_data
-pip install -r requirements.txt
+pip install -r requirements.txt      # 仅运行服务
+pip install -r requirements-dev.txt  # 跑测试 / CI（含 pytest 与 httpx2）
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
