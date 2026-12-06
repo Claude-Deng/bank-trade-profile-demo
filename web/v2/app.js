@@ -113,6 +113,10 @@
         ${hasKids && isOpen ? n.children.map((c) => item(c, depth + 1)).join("") : ""}`;
     };
     host.innerHTML = NAV.map((n) => item(n, 0)).join("");
+    const actNode = host.querySelector(".nav-item.active");
+    if (actNode && actNode.scrollIntoView) {
+      try { actNode.scrollIntoView({ block: "nearest" }); } catch (e) { /* ignore */ }
+    }
 
     host.querySelectorAll(".nav-item").forEach((node) => {
       node.addEventListener("click", () => {
@@ -238,9 +242,16 @@
 
   /* ---------------- router ---------------- */
 
+  function parseHash(h) {
+    const raw = String(h == null ? location.hash : h).replace(/^#\/?/, "");
+    const qi = raw.indexOf("?");
+    const path = qi >= 0 ? raw.slice(0, qi) : raw;
+    const qs = new URLSearchParams(qi >= 0 ? raw.slice(qi + 1) : "");
+    return { path: path, parts: path.split("/").filter(Boolean), qs: qs };
+  }
+
   function currentPage() {
-    const h = (location.hash || "#/").replace(/^#\/?/, "");
-    const parts = h.split("/").filter(Boolean);
+    const parts = parseHash().parts;
     if (!parts.length) return "dashboard";
     if (parts[0] === "entity") return "entity";
     if (parts[0] === "person" || parts[0] === "group") {
@@ -252,6 +263,7 @@
     if (parts[0] === "monitor") { state._mon = parts[1] || "watchlist"; return "monitor"; }
     if (parts[0] === "advisor") return "advisor";
     if (parts[0] === "enterprises") return "companies";
+    if (parts[0] === "search") return "search";
     if (parts[0] === "people" || parts[0] === "groups") return parts[0];
     if (parts[0] === "network" || parts[0] === "report" || parts[0] === "opportunities") {
       if (parts[1]) { state.uid = parts[1]; localStorage.setItem("gti.uid", parts[1]); }
@@ -267,6 +279,8 @@ function route(force) {
   if (__dr) __dr.setAttribute("hidden", "");
   const __mk = document.querySelector(".drawer-mask");
   if (__mk) __mk.setAttribute("hidden", "");
+    const __h = parseHash();
+    const qs = __h.qs;
     const page = currentPage();
     const NAVMAP = { entity: "enterprises", companies: "enterprises", watchlist: "m-watch",
                      report: "advisor", opportunities: "advisor" };
@@ -280,10 +294,11 @@ function route(force) {
     const view = $("#view");
     const crumb = $("#crumb");
     crumb.innerHTML = `<b>${esc(T("app.title"))}</b>`;
-    if (page === "dashboard") return renderDashboard(view);
-    if (page === "companies") return renderCompanies(view);
+    if (page === "dashboard") return renderDashboard(view, qs);
+    if (page === "companies") return renderCompanies(view, qs);
+    if (page === "search") return renderSearchCenter(view, qs);
     if (page === "entity") {
-      const uid = location.hash.split("/")[2] || state.uid;
+      const uid = __h.parts[1] || state.uid;
       if (!uid) { location.hash = "#/companies"; return; }
       return renderCompany(view, uid, __seq);
     }
@@ -296,17 +311,17 @@ function route(force) {
       return renderReport(view, state.uid);
     }
     if (page === "opportunities") {
-      const uid = location.hash.split("/")[2] || state.uid;
+      const uid = __h.parts[1] || state.uid;
       if (!uid) { location.hash = "#/companies"; return; }
       return renderOpportunities(view, uid);
     }
     if (page === "person") {
-      const pid = location.hash.split("/")[2] || state._person;
+      const pid = __h.parts[1] || state._person;
       if (!pid) { location.hash = "#/companies"; return; }
       return renderPerson(view, pid);
     }
     if (page === "group") {
-      const gid = location.hash.split("/")[2] || state._group;
+      const gid = __h.parts[1] || state._group;
       if (!gid) { location.hash = "#/companies"; return; }
       return renderGroup(view, gid);
     }
@@ -323,8 +338,7 @@ function route(force) {
 
   /* ---------------- dashboard ---------------- */
 
-async function renderDashboard(view) {
-  const POS = {
+const OV_POS = {
     US: [-98, 39], CN: [105, 35], JP: [138, 36], KR: [127.5, 36], TW: [121, 23.7], HK: [114, 22],
     SG: [103.8, 1.4], MY: [102, 4], TH: [101, 15], ID: [113, -2], PH: [122, 12], VN: [106, 16],
     IN: [78, 22], AU: [134, -25], NZ: [174, -41], GB: [-2, 54], DE: [10, 51], FR: [2, 46],
@@ -335,252 +349,357 @@ async function renderDashboard(view) {
     KH: [105, 12], LA: [102, 18], BN: [114.7, 4.5], CH: [8, 47], AT: [14, 47], PT: [-8, 39],
     GR: [22, 39], CZ: [15, 50], RO: [25, 46], HU: [19, 47], IL: [35, 31], QA: [51, 25], KW: [48, 29],
   };
-  const ov = await get("/intelligence/overview").catch(() => null);
-  if (!ov) {
-    view.innerHTML = `<div class="card"><div class="empty">${esc(T("ov3.error"))}</div></div>`;
-    return;
-  }
 
-  const lang = state.lang || "zh";
-  const cLab = (o) => (o && (o[lang] || o.en || o.zh)) || "—";
-  const n = (v) => (v == null ? "—" : Number(v).toLocaleString("en-US"));
-  const cov = ov.coverage || {}, intel = ov.intelligence || {};
-  const geo = ov.geography || [], inds = ov.industries || [];
-
-  const kpi = (href, label, value, note) => `
-    <a class="kpi ovk" href="${href}">
-      <div class="accent"></div>
-      <div class="lab">${esc(label)}</div>
-      <div class="val">${esc(value)}</div>
-      <div class="note">${esc(note)}</div>
-    </a>`;
-
-  view.innerHTML = `
-    <section class="intel-band ov-band">
-      <div class="band-glow"></div>
-      <div class="band-in">
-        <div class="band-head">
-          <div class="eyebrow">${esc(T("band.eyebrow"))}</div>
-          <h1>${esc(T("ov3.title"))}</h1>
-          <p>${esc(T("ov3.sub"))}</p>
-          <div class="band-search ov-search">
-            <select id="hero-type" class="ov-select">
-              <option value="company">${esc(T("ov3.type.company"))}</option>
-              <option value="person">${esc(T("ov3.type.person"))}</option>
-              <option value="group">${esc(T("ov3.type.group"))}</option>
-            </select>
-            <input id="hero-q" placeholder="${esc(T("ov3.search.ph"))}">
-            <button id="hero-go">${esc(T("search.button"))}</button>
-          </div>
-          <div class="band-hint">${esc(T("ov3.hint"))}</div>
-        </div>
-        <div class="band-kpis ov-kpis">
-          ${kpi("#/enterprises", T("ov3.k.enterprises"), n(cov.enterprise_count), T("ov3.k.enterprises.note"))}
-          ${kpi("#/coverage", T("ov3.k.countries"), n(cov.country_count), T("ov3.k.countries.note"))}
-          ${kpi("#/enterprises", T("ov3.k.ownership"), n(intel.ownership_records), T("ov3.k.ownership.note"))}
-          ${kpi("#/people", T("ov3.k.people"), n(cov.people_count), T("ov3.k.people.note"))}
-          ${kpi("#/risk/overview", T("ov3.k.risk"), n((intel.legal_events || 0) + (intel.regulatory_events || 0)), T("ov3.k.risk.note"))}
-          ${kpi("#/enterprises", T("ov3.k.ip"), n(intel.ip_records), T("ov3.k.ip.note"))}
-        </div>
-      </div>
-    </section>
-
-    <div class="grid-2">
-      <section class="card ov-card">
-        <div class="card-head"><div><h3>${esc(T("ov3.map.title"))}</h3>
-          <div class="sub">${esc(T("ov3.map.sub"))}</div></div>
-          <a class="rowlink" href="#/coverage">${esc(T("ov3.map.link"))} →</a></div>
-        <div id="ov-map" class="ov-map"></div>
-        <div id="ov-map-info" class="ov-map-info">${esc(T("ov3.map.hint"))}</div>
-      </section>
-      <section class="card ov-card">
-        <div class="card-head"><div><h3>${esc(T("ov3.ind.title"))}</h3>
-          <div class="sub">${esc(T("ov3.ind.sub"))}</div></div>
-          <a class="rowlink" href="#/enterprises">${esc(T("ov3.ind.link"))} →</a></div>
-        <div id="ov-ind"></div>
-        ${inds.length ? "" : `<div class="empty">${esc(T("ov3.ind.empty"))}</div>`}
-      </section>
-    </div>
-
-    <section class="card ov-card">
-      <div class="card-head"><div><h3>${esc(T("ov3.feat.title"))}</h3>
-        <div class="sub">${esc(T("ov3.feat.sub"))}</div></div>
-        <a class="rowlink" href="#/enterprises">${esc(T("ov3.feat.link"))} →</a></div>
-      <div class="ov-feat">
-        ${(ov.featured_enterprises || []).map((f) => `
-          <a class="ov-ent" href="#/entity/${encodeURIComponent(f.uid)}">
-            <div class="ov-ent-h"><b>${esc(f.name)}</b><span class="badge mut">${esc(f.country)}</span></div>
-            <div class="ov-ent-s">${esc(f.industry || "—")}</div>
-            <div class="ov-ent-c">
-              <span>${esc(T("ov3.f.officers"))} ${n(f.counts.officers)}</span>
-              <span>${esc(T("ov3.f.ip"))} ${n(f.counts.ip)}</span>
-              <span>${esc(T("ov3.f.events"))} ${n(f.counts.events)}</span>
-            </div>
-            <div class="ov-ent-m">${esc(T("ov3.f.dims", { n: f.dimensions }))}</div>
-          </a>`).join("")}
-      </div>
-    </section>
-
-    <div class="grid-2">
-      <section class="card ov-card">
-        <div class="card-head"><div><h3>${esc(T("ov3.rel.title"))}</h3>
-          <div class="sub">${esc(T("ov3.rel.sub"))}</div></div>
-          <a class="rowlink" href="#/network/vn-core-01">${esc(T("ov3.rel.link"))} →</a></div>
-        <div class="ov-list">
-          ${(ov.relationship_highlights || []).map((r) => `
-            <div class="ov-row">
-              <div class="ov-pair">
-                <a href="#/entity/${encodeURIComponent(r.src.uid)}">${esc(r.src.name)}</a>
-                <span class="ov-arrow">→</span>
-                <a href="#/entity/${encodeURIComponent(r.dst.uid)}">${esc(r.dst.name)}</a>
-              </div>
-              <div class="ov-meta">
-                <span class="badge mut">${esc(T("ov3.rel.type." + r.relation_type, { v: r.relation_type }))}</span>
-                ${r.cross_border ? `<span class="badge warn">${esc(T("ov3.rel.cross"))}</span>` : ""}
-                ${r.share_pct != null ? `<span class="ov-w">${Number(r.share_pct).toFixed(1)}%</span>` : ""}
-              </div>
-            </div>`).join("") || `<div class="empty">${esc(T("ov3.rel.empty"))}</div>`}
-        </div>
-      </section>
-      <section class="card ov-card">
-        <div class="card-head"><div><h3>${esc(T("ov3.grp.title"))}</h3>
-          <div class="sub">${esc(T("ov3.grp.sub"))}</div></div>
-          <a class="rowlink" href="#/groups">${esc(T("ov3.grp.link"))} →</a></div>
-        <div class="ov-list">
-          ${(ov.featured_groups || []).map((g) => `
-            <a class="ov-row ov-row-link" href="#/group/${encodeURIComponent(g.group_id)}">
-              <div class="ov-pair"><b>${esc(g.name)}</b></div>
-              <div class="ov-meta"><span>${esc(T("ov3.grp.members", { n: g.members }))}</span>
-                <span>${esc(T("ov3.grp.countries", { n: g.countries }))}</span></div>
-            </a>`).join("") || `<div class="empty">${esc(T("ov3.grp.empty"))}</div>`}
-        </div>
-      </section>
-    </div>
-
-    <div class="grid-2">
-      <section class="card ov-card">
-        <div class="card-head"><div><h3>${esc(T("ov3.risk.title"))}</h3>
-          <div class="sub">${esc(T("ov3.risk.sub"))}</div></div>
-          <a class="rowlink" href="#/risk/overview">${esc(T("ov3.risk.link"))} →</a></div>
-        <div class="ov-list">
-          ${(ov.risk_highlights || []).map((r) => `
-            <a class="ov-row ov-row-link" href="#/entity/${encodeURIComponent(r.uid)}">
-              <div class="ov-pair"><span class="ov-date">${esc(r.event_date)}</span>
-                <b>${esc(lang === "zh" ? (r.title_zh || r.event_type) : (r.title_en || r.event_type))}</b></div>
-              <div class="ov-meta"><span>${esc(r.entity)}</span>
-                <span class="badge ${r.severity >= 3 ? "warn" : "mut"}">${esc(T("ov3.sev." + (r.severity >= 3 ? "high" : r.severity >= 2 ? "mid" : "low")))}</span></div>
-            </a>`).join("") || `<div class="empty">${esc(T("ov3.risk.empty"))}</div>`}
-        </div>
-      </section>
-      <section class="card ov-card">
-        <div class="card-head"><div><h3>${esc(T("ov3.ev.title"))}</h3>
-          <div class="sub">${esc(T("ov3.ev.sub"))}</div></div></div>
-        <div class="ov-list">
-          ${(ov.recent_enterprise_events || []).slice(0, 8).map((e) => `
-            <a class="ov-row ov-row-link" href="#/entity/${encodeURIComponent(e.uid)}">
-              <div class="ov-pair"><span class="ov-date">${esc(e.event_date)}</span>
-                <b>${esc(lang === "zh" ? (e.title_zh || e.event_type) : (e.title_en || e.event_type))}</b></div>
-              <div class="ov-meta"><span>${esc(e.entity)}</span>
-                <span class="badge mut">${esc(T("ev.cat." + e.category, { v: e.category }))}</span></div>
-            </a>`).join("") || `<div class="empty">${esc(T("ov3.ev.empty"))}</div>`}
-        </div>
-      </section>
-    </div>
-
-    <section class="card ov-card">
-      <div class="card-head"><div><h3>${esc(T("ov3.ai.title"))}</h3>
-        <div class="sub">${esc(T("ov3.ai.sub"))}</div></div>
-        <a class="rowlink" href="#/advisor">${esc(T("ov3.ai.link"))} →</a></div>
-      <div class="ov-ai">
-        ${(ov.ai_highlights || []).map((a) => `
-          <a class="ov-ai-card" href="#/report/${encodeURIComponent(a.uid)}">
-            <b>${esc(a.name)}</b>
-            <div class="ov-meta"><span>${esc(T("ov3.ai.k." + a.key))}</span>
-              <span>${esc(T("ov3.f.dims", { n: a.dimensions }))}</span></div>
-            <div class="ov-ai-lines">
-              <span>${esc(T("ov3.f.officers"))} ${n(a.counts.officers)}</span>
-              <span>${esc(T("ov3.f.ip"))} ${n(a.counts.ip)}</span>
-              <span>${esc(T("ov3.f.events"))} ${n(a.counts.events)}</span>
-            </div>
-          </a>`).join("") || `<div class="empty">${esc(T("ov3.ai.empty"))}</div>`}
-      </div>
-      <div class="ov-note">${esc(T("ov3.note"))}</div>
-    </section>`;
-
-  const q = view.querySelector("#hero-q");
-  const go = () => {
-    const v = (q.value || "").trim();
-    if (!v) { q.focus(); return; }
-    const t = view.querySelector("#hero-type").value;
-    location.hash = "#/search?q=" + encodeURIComponent(v) + "&type=" + t;
+  const AI_KEY_TEXT = {
+    risk: { zh: "风险信号", en: "Risk signal", vi: "Tín hiệu rủi ro" },
+    network: { zh: "关系信号", en: "Network signal", vi: "Tín hiệu quan hệ" },
+    ip: { zh: "知识产权信号", en: "IP signal", vi: "Tín hiệu sở hữu trí tuệ" },
+    coverage: { zh: "情报覆盖", en: "Coverage signal", vi: "Tín hiệu bao phủ" },
   };
-  view.querySelector("#hero-go").addEventListener("click", go);
-  q.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
 
-  const mapRows = geo.filter((g) => POS[g.code]).map((g) => ({
-    code: g.code, value: g.entities, label: cLab(g.label),
-  }));
-  if (mapRows.length) {
-    Charts.map(view.querySelector("#ov-map"), mapRows, {
-      positions: POS, height: 300, labelTop: 8,
-      onSelect: (code) => {
-        const g = geo.find((x) => x.code === code);
-        const box = view.querySelector("#ov-map-info");
-        if (!g) return;
-        box.innerHTML = `<b>${esc(cLab(g.label))}</b> · ${esc(T("ov3.k.enterprises"))} ${n(g.entities)} ·
-          ${esc(T("ov3.inds"))} ${n(g.industries)} ·
-          <a class="rowlink" href="#/coverage">${esc(T("ov3.map.link"))} →</a>`;
-      },
-    });
-  } else {
-    view.querySelector("#ov-map").innerHTML = `<div class="empty">${esc(T("ov3.map.empty"))}</div>`;
+  function ovLabel(o, lang) {
+    if (!o) return "—";
+    if (typeof o === "string") return o;
+    return o[lang] || o.en || o.zh || "—";
   }
 
-  const indBox = view.querySelector("#ov-ind");
-  if (inds.length) {
-    Charts.bars(indBox, inds.map((i) => ({
-      label: (lang === "en" && i.label_en) ? i.label_en : i.industry,
-      value: i.entities,
-      note: T("ov3.ind.countries", { n: i.countries }),
-    })), { count: true });
-  }
-}
+  async function renderDashboard(view, qs) {
+    qs = qs || new URLSearchParams();
+    const country = String(qs.get("country") || "").toUpperCase();
+    const lang = state.lang || "zh";
+    let ov = null, cts = null;
+    try {
+      ov = await get("/intelligence/overview" + (country ? "?country=" + encodeURIComponent(country) : ""));
+    } catch (e) { ov = null; }
+    try { cts = await get("/intelligence/countries"); } catch (e) { cts = null; }
 
-async function renderCompanies(view, presetQ) {
-    const params = new URLSearchParams((location.hash.split("?")[1] || ""));
-    const q = presetQ || params.get("q") || "";
+    if (!ov) {
+      const msg = country ? T("ov3.empty.country", { c: country }) : T("ov3.error");
+      view.innerHTML = `<div class="card"><div class="empty">${esc(msg)}</div>` +
+        (country ? `<div style="text-align:center;padding:0 0 20px"><a class="btn" href="#/">${esc(T("ov3.clear"))}</a></div>` : "") + `</div>`;
+      return;
+    }
+
+    const cov = ov.coverage || {}, gc = ov.global_coverage || cov, intel = ov.intelligence || {};
+    const scopeName = country ? ovLabel((ov.country || {}).label, lang) : T("ov3.scope.global");
+    const empty = `<div class="empty">—</div>`;
+    const geo = ov.geography || [], inds = ov.industries || [];
+    const featured = ov.featured_enterprises || [], groups = ov.featured_groups || [];
+    const rels = ov.relationship_highlights || [], risks = ov.risk_highlights || [];
+    const events = ov.recent_enterprise_events || [], ais = ov.ai_highlights || [];
+
+    const kpi = (label, value, note, href) => `
+      <a class="kpi ovk" href="${href || "#"}" style="text-decoration:none">
+        <div class="lab">${esc(label)}</div>
+        <div class="val">${esc(value)}</div>
+        <div class="note">${esc(note)}</div>
+      </a>`;
+
+    const indHost = inds.map((it, i) => {
+      const lab = ovLabel(it.label, lang);
+      return `<div class="rowline" data-ind="${esc(it.industry)}" data-key="${esc(it.industry_key || "")}" role="button" tabindex="0">
+        <span>${esc(lab)}</span><b>${esc(num(it.entities))}</b><span class="sub">${esc(it.countries)} ${esc(T("common.country"))}</span></div>`;
+    }).join("") || empty;
+
+    const feat = featured.map((f) => `
+      <a class="entcard" href="#/entity/${esc(f.uid)}">
+        <div class="ech"><b>${esc(f.name)}</b><span class="badge">${esc(f.country)}</span></div>
+        <div class="ecs">${esc(ovLabel(f.industry_label, lang))} · ${esc(T("ov3.score"))} <b>${f.score}</b>/100</div>
+        <div class="ecr">${(f.reasons || []).slice(0, 3).map((x) => esc(x.detail)).join(" · ")}</div>
+      </a>`).join("") || empty;
+
+    const grp = groups.map((g) => `
+      <a class="rowline" href="#/group/${esc(g.group_id)}"><span>${esc(g.name)}</span>
+        <span class="sub">${esc(g.local_members)} ${esc(T("ov3.local"))} · ${esc(g.foreign_members)} ${esc(T("ov3.foreign"))}</span></a>`).join("") || empty;
+
+    const rel = rels.map((r) => `
+      <div class="rowline"><span>${esc(r.src.name)} → ${esc(r.dst.name)}</span>
+        <span class="badge">${esc(r.relation_type)}</span>
+        <span class="sub">${esc(r.direction)} · ${r.share_pct == null ? esc(T("evd.missing")) : esc(pct(r.share_pct))}${r.cross_border ? " · " + esc(T("ov3.cross")) : ""}</span></div>`).join("") || empty;
+
+    const riskRows = risks.map((r) => `
+      <button class="rowline evrow" data-event="${esc(r.event_id)}">
+        <span>${esc(lang === "zh" ? r.title_zh : r.title_en)}</span>
+        <span class="sub">${esc(r.entity)}</span>
+        <span class="badge ${r.severity >= 3 ? "exp" : ""}">${esc(T("ov3.sev" + Math.min(5, r.severity)))}</span>
+      </button>`).join("") || empty;
+
+    const evRows = events.map((r) => `
+      <button class="rowline evrow" data-event="${esc(r.event_id)}">
+        <span>${esc(r.event_date)} · ${esc(lang === "zh" ? r.title_zh : r.title_en)}</span>
+        <span class="sub">${esc(r.entity)}</span>
+      </button>`).join("") || empty;
+
+    const aiRows = ais.map((a) => `
+      <a class="aicard" href="#/report/${esc(a.uid)}">
+        <div class="ech"><b>${esc(a.name)}</b><span class="badge">${esc((AI_KEY_TEXT[a.key] || AI_KEY_TEXT.coverage)[lang] || a.key)}</span></div>
+        <div class="ecs">${esc(T("ov3.ai.rule"))} · ${esc(T("ov3.score"))} ${a.score}/100</div>
+        <div class="ecr">${esc(a.basis || "")}</div>
+        <div class="ecg">${esc(a.pending || "")}</div>
+      </a>`).join("") || empty;
+
     view.innerHTML = `
-      <div class="page-head">
-        <div><h1>${esc(T("nav.enterprises"))}</h1><p>${esc(T("company.browse.sub"))}</p></div>
+      <section class="intel-band ov-band">
+        <div class="band-glow"></div>
+        <div class="ov-inner">
+          <div class="eyebrow">${esc(T("band.eyebrow"))}</div>
+          <h1 class="h1">${esc(T("dash.title"))}</h1>
+          <p class="lede">${esc(T("dash.sub"))}</p>
+          <form class="scope-form" id="ov-form" role="search">
+            <select id="ov-type" aria-label="${esc(T("sr.all"))}">
+              <option value="all">${esc(T("sr.all"))}</option>
+              <option value="company">${esc(T("sr.company"))}</option>
+              <option value="person">${esc(T("sr.person"))}</option>
+              <option value="group">${esc(T("sr.group"))}</option>
+            </select>
+            <input id="ov-q" placeholder="${esc(T("search.placeholder"))}" aria-label="${esc(T("search.placeholder"))}">
+            <button class="btn primary" type="submit">${esc(T("nav.search"))}</button>
+          </form>
+          <div class="scope-line">
+            ${country
+              ? `<span class="scope-chip">${esc(T("ov3.kpi.country", { c: scopeName }))}</span>
+                 <a class="scope-clear" href="#/">${esc(T("ov3.clear"))}</a>`
+              : `<span class="sub">${esc(T("ov3.scope.global"))}</span>`}
+          </div>
+          <div class="ov-kpis">
+            ${kpi(T("ov3.kpi.enterprises"), num(cov.enterprise_count), country ? scopeName : T("ov3.kpi.global"), "#/enterprises" + (country ? "?country=" + country : ""))}
+            ${kpi(T("ov3.kpi.countries"), num(country ? cov.country_count : (gc.country_count || cov.country_count)), country ? scopeName : T("ov3.kpi.global"), "#/coverage")}
+            ${kpi(T("ov3.kpi.people"), num(cov.people_count), country ? scopeName : T("ov3.kpi.global"), "#/people" + (country ? "?country=" + country : ""))}
+            ${kpi(T("ov3.kpi.relations"), num(cov.relationship_count), country ? scopeName : T("ov3.kpi.global"), "#/network")}
+            ${kpi(T("ov3.kpi.risk"), num(intel.risk_signals_total), T("ov3.risk.note"), "#/risk/overview" + (country ? "?country=" + country : ""))}
+            ${kpi(T("ov3.kpi.ip"), num(intel.ip_records), T("ov3.ip.note", { n: num(intel.licence_records) }), "#/risk/overview" + (country ? "?country=" + country : ""))}
+          </div>
+        </div>
+      </section>
+
+      <section class="card ov-card">
+        <div class="card-head"><div><h3>${esc(T("ov3.map.title"))}</h3><p>${esc(T("ov3.map.sub"))}</p></div>
+          <a class="link" href="#/coverage">${esc(T("nav.coverage"))} →</a></div>
+        <div id="ov-map" style="height:360px"></div>
+        <div class="sub" style="padding:6px 2px 0">${esc(T("ov3.map.hint"))}</div>
+      </section>
+
+      <div class="grid-2">
+        <section class="card ov-card">
+          <div class="card-head"><div><h3>${esc(T("ov3.ind.title"))}</h3><p>${esc(T("ov3.ind.sub"))}</p></div></div>
+          <div class="rowlist" id="ov-inds">${indHost}</div>
+          <div class="sub" style="padding-top:8px">${esc(T("ov3.ind.hint"))}</div>
+        </section>
+        <section class="card ov-card">
+          <div class="card-head"><div><h3>${esc(T("ov3.feat.title"))}</h3><p>${esc(T("ov3.feat.sub"))}</p></div>
+            <a class="link" href="#/enterprises">${esc(T("common.all"))} →</a></div>
+          <div class="entgrid">${feat}</div>
+        </section>
       </div>
+
+      <div class="grid-2">
+        <section class="card ov-card">
+          <div class="card-head"><div><h3>${esc(T("ov3.group.title"))}</h3></div></div>
+          <div class="rowlist">${grp}</div>
+        </section>
+        <section class="card ov-card">
+          <div class="card-head"><div><h3>${esc(T("ov3.rel.title"))}</h3><p>${esc(T("ov3.rel.sub"))}</p></div>
+            <a class="link" href="#/network">${esc(T("nav.network"))} →</a></div>
+          <div class="rowlist">${rel}</div>
+        </section>
+      </div>
+
+      <div class="grid-2">
+        <section class="card ov-card">
+          <div class="card-head"><div><h3>${esc(T("ov3.risk.title"))}</h3></div>
+            <a class="link" href="#/risk/overview">${esc(T("nav.risk"))} →</a></div>
+          <div class="rowlist">${riskRows}</div>
+        </section>
+        <section class="card ov-card">
+          <div class="card-head"><div><h3>${esc(T("ov3.recent.title"))}</h3></div></div>
+          <div class="rowlist">${evRows}</div>
+        </section>
+      </div>
+
+      <section class="card ov-card">
+        <div class="card-head"><div><h3>${esc(T("ov3.ai.title"))}</h3><p>${esc(T("ov3.ai.sub"))}</p></div>
+          <a class="link" href="#/advisor">${esc(T("nav.advisor"))} →</a></div>
+        <div class="entgrid">${aiRows}</div>
+        <div class="sub" style="padding-top:8px">${esc(T("ov3.ai.note"))}</div>
+      </section>
+
+      <p class="sub" style="padding:12px 2px 24px">${esc(ov3_notes(ov))}</p>`;
+
+    const form = $("#ov-form");
+    if (form) form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const q = $("#ov-q").value.trim();
+      if (!q) return;
+      const t = $("#ov-type").value || "all";
+      location.hash = "#/search?q=" + encodeURIComponent(q) + "&type=" + encodeURIComponent(t);
+    });
+
+    const mapRows = (geo.length ? geo : (cts ? cts.items : [])).map((g) => ({
+      code: g.code, value: g.entities, label: ovLabel(g.label, lang),
+    }));
+    const mapHost = $("#ov-map");
+    if (mapHost && mapRows.length) {
+      Charts.map(mapHost, mapRows, {
+        height: 360, positions: OV_POS, selected: country || null, labelTop: 12,
+        onSelect: (code) => { location.hash = code ? "#/?country=" + code : "#/"; },
+      });
+    }
+
+    const bindInd = (row) => {
+      const key = row.getAttribute("data-key") || "";
+      const raw = row.getAttribute("data-ind") || "";
+      const go = () => {
+        const p = new URLSearchParams();
+        if (country) p.set("country", country);
+        if (key) p.set("industry_key", key); else if (raw) p.set("industry", raw);
+        location.hash = "#/enterprises" + (p.toString() ? "?" + p.toString() : "");
+      };
+      row.addEventListener("click", go);
+      row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+    };
+    $$("#ov-inds .rowline").forEach(bindInd);
+
+    $$(".evrow").forEach((b) => b.addEventListener("click", () => openEvent(b.getAttribute("data-event"))));
+  }
+
+  function ov3_notes(ov) {
+    const q = (ov && ov.data_quality) || {};
+    const notes = q.coverage_notes || [];
+    return (q.synthetic_data ? T("app.demo") + " · " : "") + notes.join(" ");
+  }
+
+  async function renderSearchCenter(view, qs) {
+    qs = qs || new URLSearchParams();
+    const q = (qs.get("q") || "").trim();
+    const type = qs.get("type") || "all";
+    const tabs = [
+      ["all", T("sr.all")], ["company", T("sr.company")], ["person", T("sr.person")], ["group", T("sr.group")],
+    ];
+    view.innerHTML = `
+      <div class="page-head"><div><h1>${esc(T("sr.title"))}</h1><p>${esc(T("sr.sub"))}</p></div></div>
+      <div class="card">
+        <form id="sr-form" role="search" style="display:flex;gap:10px;flex-wrap:wrap">
+          <input id="sr-q" value="${esc(q)}" placeholder="${esc(T("sr.ph"))}" aria-label="${esc(T("sr.ph"))}"
+                 style="flex:1 1 320px;padding:10px 12px;border:1px solid var(--line);border-radius:9px">
+          <button class="btn primary" type="submit">${esc(T("sr.go"))}</button>
+        </form>
+        <div class="subtabs" style="margin-top:12px">
+          ${tabs.map(([k, lab]) => `<a class="subtab ${k === type ? "on" : ""}" href="#/search?q=${encodeURIComponent(q)}&type=${k}">${esc(lab)}</a>`).join("")}
+        </div>
+        <div class="sub" style="padding-top:6px">${esc(T("sr.hint"))}</div>
+      </div>
+      <div id="sr-body"><div class="card"><div class="empty">${esc(T("common.loading"))}</div></div></div>`;
+
+    $("#sr-form").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const v = $("#sr-q").value.trim();
+      const t = type || "all";
+      location.hash = "#/search?q=" + encodeURIComponent(v) + "&type=" + encodeURIComponent(t);
+    });
+    if (!q) { $("#sr-body").innerHTML = `<div class="card"><div class="empty">${esc(T("sr.hint"))}</div></div>`; return; }
+
+    try {
+      const d = await get("/search/all?q=" + encodeURIComponent(q) + "&limit=10");
+      const sec = (title, rows, render, total) => (type !== "all" && type !== title) ? "" : `
+        <section class="card" style="margin-bottom:14px">
+          <div class="card-head"><div><h3>${esc(T("sr." + title))}</h3><p>${esc(num(total))} ${esc(T("common.results"))}</p></div></div>
+          <div class="rowlist">${rows.length ? rows.map(render).join("") : `<div class="empty">${esc(T("sr.empty", { q: q }))}</div>`}</div>
+        </section>`;
+      const comp = sec("company", d.companies.items, (r) => `
+        <a class="rowline" href="#/entity/${esc(r.uid)}"><span>${esc(r.entity_name)}</span>
+          <span class="sub">${esc(r.country_code)} · ${esc(ovLabel(r.industry_label, state.lang || "zh"))}</span></a>`, d.companies.total);
+      const ppl = sec("person", d.people.items, (r) => `
+        <a class="rowline" href="#/person/${esc(r.person_uid)}"><span>${esc(r.name)}${r.name_en ? " · " + esc(r.name_en) : ""}</span>
+          <span class="sub">${esc(r.country || "")} · ${esc(r.companies || 0)} ${esc(T("common.company"))}</span></a>`, d.people.total);
+      const grp = sec("group", d.groups.items, (r) => `
+        <a class="rowline" href="#/group/${esc(r.group_id)}"><span>${esc(r.name)}</span>
+          <span class="sub">${esc(r.members)} ${esc(T("ov3.local"))} · ${esc(r.countries)} ${esc(T("common.country"))}</span></a>`, d.groups.total);
+      $("#sr-body").innerHTML = comp + ppl + grp ||
+        `<div class="card"><div class="empty">${esc(T("sr.empty", { q: q }))}</div></div>`;
+    } catch (e) {
+      $("#sr-body").innerHTML = `<div class="card"><div class="empty">${esc(T("sr.error"))}</div></div>`;
+    }
+  }
+
+  async function openEvent(eventId) {
+    if (!eventId) return;
+    if (!window.GTIProfile || !window.GTIProfile.drawer) return;
+    try {
+      const d = await get("/intelligence/events/" + encodeURIComponent(eventId));
+      const lang = state.lang || "zh";
+      const lab = (k) => T("evd." + k);
+      const rows = [
+        [lab("entity"), d.entity.name + " (" + d.entity.country + ")"],
+        [lab("date"), d.event_date || T("evd.missing")],
+        [lab("category"), d.category],
+        [lab("severity"), String(d.severity)],
+        [lab("amount"), d.amount_usd == null ? T("evd.missing") : money(d.amount_usd)],
+        [lab("status"), d.status || T("evd.missing")],
+        [lab("evidence"), (d.evidence && (d.evidence.evidence_no || "") + " · " + (d.evidence.authority || "")) || T("evd.missing")],
+        [lab("provenance"), (d.provenance && (d.provenance.source_type + " · " + d.provenance.verification_status)) || T("evd.missing")],
+      ];
+      window.GTIProfile.drawer((d.title && (lang === "zh" ? d.title.zh : d.title.en)) || lab("title"),
+        window.GTIProfile.kv(rows), {
+          type: d.category, href: "#/entity/" + d.entity.uid, hrefLabel: T("evd.open"),
+        });
+    } catch (e) { toast(T("evd.missing")); }
+  }
+
+  async function renderCompanies(view, qs) {
+    qs = qs || new URLSearchParams();
+    const st = {
+      q: qs.get("q") || "",
+      country: String(qs.get("country") || "").toUpperCase(),
+      industry: qs.get("industry") || "",
+      industryKey: qs.get("industry_key") || "",
+      sort: qs.get("sort") || "trade",
+      page: Math.max(1, parseInt(qs.get("page") || "1", 10) || 1),
+    };
+    const LIMIT = 25;
+    view.innerHTML = `
+      <div class="page-head"><div><h1>${esc(T("nav.enterprises"))}</h1><p>${esc(T("company.browse.sub"))}</p></div></div>
       <div class="card" style="margin-bottom:14px">
         <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <input id="cq" placeholder="${esc(T("search.placeholder"))}" value="${esc(q)}"
+          <input id="cq" placeholder="${esc(T("search.placeholder"))}" value="${esc(st.q)}"
                  style="flex:1 1 280px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px">
           <select id="ccountry" style="padding:9px 10px;border:1px solid var(--line);border-radius:8px"></select>
-          <select id="cindustry" style="padding:9px 10px;border:1px solid var(--line);border-radius:8px;max-width:220px"></select>
+          <select id="cindustry" style="padding:9px 10px;border:1px solid var(--line);border-radius:8px;max-width:240px"></select>
           <select id="csort" style="padding:9px 10px;border:1px solid var(--line);border-radius:8px">
             <option value="trade">${esc(T("common.value"))}</option>
             <option value="months">${esc(T("company.kpi.months"))}</option>
             <option value="name">${esc(T("common.company"))}</option>
           </select>
+          <button class="btn" id="creset">${esc(T("list.reset"))}</button>
         </div>
       </div>
       <div class="card"><div id="clist"><div class="empty">${esc(T("common.loading"))}</div></div></div>`;
 
-    const paramsObj = { q: q, country: params.has("country") ? params.get("country") : "VN", industry: params.get("industry") || "", sort: "trade", offset: 0 };
-    let last = null;
+    const sync = () => {
+      const p = new URLSearchParams();
+      if (st.q) p.set("q", st.q);
+      if (st.country) p.set("country", st.country);
+      if (st.industryKey) p.set("industry_key", st.industryKey);
+      else if (st.industry) p.set("industry", st.industry);
+      if (st.sort && st.sort !== "trade") p.set("sort", st.sort);
+      if (st.page > 1) p.set("page", String(st.page));
+      const target = "#/enterprises" + (p.toString() ? "?" + p.toString() : "");
+      if (location.hash !== target) history.replaceState(null, "", target);
+    };
 
-    const loading = () => { $("#clist").innerHTML = `<div class="empty">${esc(T("common.loading"))}</div>`; };
-    const load = async (offset) => {
-      loading();
-      const qs = new URLSearchParams({ limit: 25, offset: offset, sort: paramsObj.sort });
-      if (paramsObj.q) qs.set("q", paramsObj.q);
-      if (paramsObj.country) qs.set("country", paramsObj.country);
-      if (paramsObj.industry) qs.set("industry", paramsObj.industry);
-      const d = await get("/entities?" + qs.toString());
-      last = d;
+    const load = async () => {
+      $("#clist").innerHTML = `<div class="empty">${esc(T("common.loading"))}</div>`;
+      const q = new URLSearchParams({ limit: LIMIT, offset: (st.page - 1) * LIMIT, sort: st.sort });
+      if (st.q) q.set("q", st.q);
+      if (st.country) q.set("country", st.country);
+      if (st.industryKey) q.set("industry_key", st.industryKey);
+      else if (st.industry) q.set("industry", st.industry);
+      let d;
+      try { d = await get("/entities?" + q.toString()); }
+      catch (e) { $("#clist").innerHTML = `<div class="empty">${esc(String(e.message || e))}</div>`; return; }
+      sync();
       fillFacets(d);
+      if (!d.items.length) { $("#clist").innerHTML = `<div class="empty">${esc(T("sr.empty", { q: st.q || "—" }))}</div>`; return; }
+      const pages = Math.max(1, Math.ceil(d.total / d.limit));
       $("#clist").innerHTML = `
         <table><thead><tr>
           <th>${esc(T("common.company"))}</th><th>${esc(T("common.country"))}</th>
@@ -591,51 +710,63 @@ async function renderCompanies(view, presetQ) {
             <td><div class="name">${esc(r.entity_name)}</div>
               <div class="sub">${esc(r.english_name || r.entity_id || "")}</div></td>
             <td>${esc(r.country_code)} · ${esc(r.province || "")}</td>
-            <td>${esc(state.lang === "en" ? (r.industry_en || r.industry || "") : (r.industry || ""))}</td>
+            <td>${esc(ovLabel(r.industry_label, state.lang || "zh"))}</td>
             <td class="num">${esc(money(r.trade_usd))}</td>
             <td class="num">${esc(r.months)}</td>
             <td><span class="badge warn dot">${esc(T("data." + (r.data_status || "synthetic")))}</span></td>
           </tr>`).join("")}
         </tbody></table>
         <div style="display:flex;align-items:center;gap:10px;padding:12px 2px 0">
-          <span class="sub">${esc(num(d.total))} ${esc(T("common.company"))} · ${esc(T("common.of"))} ${Math.floor(d.offset / d.limit) + 1}/${Math.max(1, Math.ceil(d.total / d.limit))}</span>
+          <span class="sub">${esc(num(d.total))} ${esc(T("common.company"))} · ${esc(T("list.page"))} ${st.page}/${pages}</span>
           <span style="margin-left:auto;display:flex;gap:8px">
-            <button class="btn ghost" id="cprev" ${d.offset ? "" : "disabled"}>←</button>
-            <button class="btn ghost" id="cnext" ${d.offset + d.limit < d.total ? "" : "disabled"}>→</button>
+            <button class="btn ghost" id="cprev" ${st.page > 1 ? "" : "disabled"}>←</button>
+            <button class="btn ghost" id="cnext" ${st.page < pages ? "" : "disabled"}>→</button>
           </span>
         </div>`;
       $$("#clist tbody tr").forEach((tr) => tr.addEventListener("click", () => goEntity(tr.getAttribute("data-uid"))));
-      const prev = $("#cprev"), next = $("#cnext");
-      if (prev) prev.addEventListener("click", () => load(Math.max(0, d.offset - d.limit)));
-      if (next) next.addEventListener("click", () => load(d.offset + d.limit));
+      $("#cprev").addEventListener("click", () => { st.page = Math.max(1, st.page - 1); load(); });
+      $("#cnext").addEventListener("click", () => { st.page = st.page + 1; load(); });
     };
 
-    function fillFacets(d) {
+    let CANON = null;
+    async function fillFacets(d) {
       const cs = $("#ccountry"), is = $("#cindustry");
-    const scopeDefault = paramsObj.country;
-      if (!cs.options.length) {
-        cs.innerHTML = `<option value="">${esc(T("common.all_countries"))}</option>` +
-          d.facets.countries.map((c) => `<option value="${esc(c.code)}">${esc(c.code)} (${c.entities})</option>`).join("");
-        cs.value = paramsObj.country;
+      cs.innerHTML = `<option value="">${esc(T("common.all_countries"))}</option>` +
+        d.facets.countries.map((c) => `<option value="${esc(c.code)}">${esc(c.code)} (${c.entities})</option>`).join("");
+      cs.value = st.country;
+      if (!CANON) {
+        try {
+          const ov = await get("/intelligence/overview");
+          CANON = (ov.industries || []).map((it) => ({ key: it.industry_key, label: it.label, n: it.entities }));
+        } catch (e) { CANON = []; }
       }
-      const indLabel = (it) => (state.lang === "en" ? (it.label_en || it.industry) : it.industry);
-      is.innerHTML = `<option value="">${esc(T("common.industry"))}: ${esc(T("common.total"))}</option>` +
-        d.facets.industries.map((it) => `<option value="${esc(it.industry)}">${esc(indLabel(it))}</option>`).join("");
-      is.value = paramsObj.industry;
+      const opts = CANON.map((it) => {
+        const lab = ovLabel(it.label, state.lang || "zh");
+        return `<option value="k:${esc(it.key)}">${esc(lab)} (${it.n})</option>`;
+      }).join("");
+      is.innerHTML = `<option value="">${esc(T("common.industry"))}: ${esc(T("common.all"))}</option>` + opts;
+      is.value = st.industryKey ? "k:" + st.industryKey : (st.industry ? "" : "");
     }
 
     let tmr = null;
     $("#cq").addEventListener("input", (ev) => {
       clearTimeout(tmr);
-      tmr = setTimeout(() => { paramsObj.q = ev.target.value.trim(); load(0); }, 260);
+      tmr = setTimeout(() => { st.q = ev.target.value.trim(); st.page = 1; load(); }, 260);
     });
-    $("#ccountry").addEventListener("change", (ev) => { paramsObj.country = ev.target.value; load(0); });
-    $("#cindustry").addEventListener("change", (ev) => { paramsObj.industry = ev.target.value; load(0); });
-    $("#csort").addEventListener("change", (ev) => { paramsObj.sort = ev.target.value; load(0); });
-
-    try { await load(0); } catch (err) {
-      $("#clist").innerHTML = `<div class="empty">${esc(String(err.message || err))}</div>`;
-    }
+    $("#ccountry").addEventListener("change", (ev) => { st.country = ev.target.value; st.page = 1; load(); });
+    $("#cindustry").addEventListener("change", (ev) => {
+      const v = ev.target.value || "";
+      if (v.startsWith("k:")) { st.industryKey = v.slice(2); st.industry = ""; }
+      else { st.industry = v; st.industryKey = ""; }
+      st.page = 1; load();
+    });
+    $("#csort").addEventListener("change", (ev) => { st.sort = ev.target.value; st.page = 1; load(); });
+    $("#creset").addEventListener("click", () => {
+      st.q = ""; st.country = ""; st.industry = ""; st.industryKey = ""; st.sort = "trade"; st.page = 1;
+      $("#cq").value = "";
+      load();
+    });
+    await load();
   }
 
   /* ---------------- company ---------------- */
@@ -1305,61 +1436,38 @@ function relLabel(r) {
   }
 
   async function renderCoverage(view) {
-    view.innerHTML = `<div class="card"><div class="empty">${esc(T("common.loading"))}</div></div>`;
-    let d;
-    try { d = await get("/coverage"); } catch (err) {
-      view.innerHTML = `<div class="card"><div class="empty">${esc(String(err.message || err))}</div></div>`;
-      return;
-    }
-    const rows = d.countries || d.items || [];
+    let d = null;
+    try { d = await get("/intelligence/countries"); } catch (e) { d = null; }
+    if (!d) { view.innerHTML = `<div class="card"><div class="empty">${esc(T("ov3.error"))}</div></div>`; return; }
+    const lang = state.lang || "zh";
+    const total = d.items.reduce((a, r) => a + r.entities, 0);
     view.innerHTML = `
-      <div class="page-head">
-        <div><h1>${esc(T("cov.title"))}</h1><p>${esc(T("cov.sub"))}</p></div>
-        <div class="actions"><button class="btn ghost" id="cov-ref">${esc(T("common.refresh"))}</button></div>
-      </div>
-      <div class="card" style="margin-bottom:14px">
+      <div class="page-head"><div><h1>${esc(T("cov.title"))}</h1><p>${esc(T("cov.sub"))}</p></div>
+        <a class="btn" href="#/">${esc(T("nav.dashboard"))}</a></div>
+      <div class="card">
+        <div class="card-head"><div><h3>${esc(T("cov.title"))}</h3><p>${esc(T("cov.hint"))}</p></div></div>
         <table><thead><tr>
-          <th>${esc(T("cov.table.country"))}</th><th>${esc(T("cov.table.status"))}</th>
-          <th class="num">${esc(T("cov.table.entities"))}</th><th class="num">${esc(T("cov.table.trade"))}</th>
-          <th class="num">${esc(T("cov.table.bl"))}</th><th>${esc(T("cov.table.period"))}</th>
+          <th>${esc(T("cov.col.country"))}</th><th class="num">${esc(T("cov.col.entities"))}</th>
+          <th class="num">${esc(T("cov.col.people"))}</th><th class="num">${esc(T("cov.col.relations"))}</th>
+          <th class="num">${esc(T("cov.col.events"))}</th><th class="num">${esc(T("cov.col.ip"))}</th>
+          <th class="num">${esc(T("cov.col.licences"))}</th><th class="num">${esc(T("cov.col.trade"))}</th>
+          <th>${esc(T("cov.status"))}</th>
         </tr></thead><tbody>
-          ${rows.map((c) => `<tr>
-            <td class="name">${esc(c.country_name || c.country || c.country_code)}
-              <span class="sub">${esc([c.country_code, c.enabled ? "" : T("cov.configured")].filter(Boolean).join(" · "))}</span></td>
-            <td><span class="badge ${c.enabled ? (c.trade_records ? "ok" : "warn") : "mut"} dot">
-              ${esc(c.enabled ? (c.trade_records ? T("cov.covered") : T("cov.empty")) : T("cov.configured"))}</span></td>
-            <td class="num">${esc(num(c.entities))}</td>
-            <td class="num">${esc(num(c.trade_records))}</td>
-            <td class="num">${esc(num(c.bl_records))}</td>
-            <td class="mono">${esc((c.first_month || "—") + " → " + (c.last_month || "—"))}</td>
+          ${d.items.map((r) => `<tr class="covrow" data-code="${esc(r.code)}">
+            <td><div class="name">${esc(ovLabel(r.label, lang))}</div><div class="sub">${esc(r.code)}</div></td>
+            <td class="num">${esc(num(r.entities))}</td><td class="num">${esc(num(r.people))}</td>
+            <td class="num">${esc(num(r.relations))}</td><td class="num">${esc(num(r.events))}</td>
+            <td class="num">${esc(num(r.ip))}</td><td class="num">${esc(num(r.licences))}</td>
+            <td class="num">${esc(num(r.trade_records))}</td>
+            <td><span class="badge warn dot">${esc(T("cov.synthetic"))}</span></td>
           </tr>`).join("")}
         </tbody></table>
-      </div>
-      <div class="grid g2">
-        <div class="card">
-          <div class="card-head"><div><h3>${esc(T("cov.identity"))}</h3>
-            <div class="sub">${esc(T("cov.identity.sub"))}</div></div></div>
-          <div id="tiers" class="bars"></div>
-        </div>
-        <div class="card">
-          <div class="card-head"><div><h3>${esc(T("cov.sources"))}</h3>
-            <div class="sub">${esc(T("company.provenance.sub"))}</div></div></div>
-          <table><tbody>
-            ${rows.flatMap((c) => (c.sources || []).map((s) => `<tr>
-              <td><div class="name">${esc(s.source_name || s.source_id)}</div>
-                <div class="sub">${esc(c.country_name || c.country_code)} · ${esc(s.source_type || "")}</div></td>
-              <td class="num"><span class="badge warn dot">${esc(T("data." + (s.trust_level || s.is_synthetic ? "synthetic" : "source_verified")))}</span></td>
-            </tr>`)).join("") || `<tr><td class="sub">—</td></tr>`}
-          </tbody></table>
-        </div>
+        <div class="sub" style="padding-top:10px">${esc(num(total))} ${esc(T("common.company"))} · ${esc(T("app.demo"))}</div>
       </div>`;
-
-    const tiers = d.tiers || {};
-    const rowsT = Object.keys(tiers).map((k) => ({ label: T("tier." + k) || k, value: tiers[k] }));
-    Charts.bars($("#tiers"), rowsT.map((x) => ({ label: x.label, value: x.value })), { count: true });
-    $("#cov-ref").addEventListener("click", () => renderCoverage(view));
+    $$(".covrow").forEach((tr) => tr.addEventListener("click", () => {
+      location.hash = "#/enterprises?country=" + encodeURIComponent(tr.getAttribute("data-code"));
+    }));
   }
-
 
   /* ---------------- GTI 6.1 cross-enterprise pages ---------------- */
 

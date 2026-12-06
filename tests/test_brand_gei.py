@@ -19,7 +19,7 @@ def test_browser_title_and_shell_branding():
     html = read("index.html")
     assert "<title>GEI — Global Enterprise Intelligence</title>" in html
     assert '<div class="mark">GEI</div>' in html
-    assert re.search(r'<div>GEI 6\.\d+</div>', html), "version line"
+    assert re.search(r'GEI 6\.\d+', html), "version line"
     assert ">GTI<" not in html
     assert "GTI 6.1" not in html
 

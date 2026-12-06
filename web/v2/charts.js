@@ -225,9 +225,17 @@ function map(host, rows, opts = {}) {
       cx: x, cy: y, r: Math.max(3.2, rad), class: "dot-ping",
       style: "animation-delay:" + (idx * 0.35).toFixed(2) + "s",
     }));
-    const dot = el("circle", { cx: x, cy: y, r: rad, class: "dot" + (sel === r.code ? " on" : ""), "data-code": r.code });
+    const dot = el("circle", {
+      cx: x, cy: y, r: rad, class: "dot" + (sel === r.code ? " on" : ""), "data-code": r.code,
+      tabindex: "0", role: "button",
+      "aria-label": (r.label || r.code) + " · " + (r.value != null ? Math.round(r.value).toLocaleString("en-US") : ""),
+      "aria-pressed": sel === r.code ? "true" : "false",
+    });
     dot.style.cursor = "pointer";
     dot.addEventListener("click", () => { if (opts.onSelect) opts.onSelect(r.code); });
+    dot.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); if (opts.onSelect) opts.onSelect(r.code); }
+    });
     const tt = document.createElementNS("http://www.w3.org/2000/svg", "title");
     tt.textContent = (r.label || r.code) + " · " + (r.value != null ? Math.round(r.value).toLocaleString("en-US") : "");
     dot.appendChild(tt);

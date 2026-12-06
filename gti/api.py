@@ -173,8 +173,8 @@ def v1_search(q: str = Query(..., min_length=1),
 
 
 @router.get("/entities")
-def v1_entities(q: str = "", country: str | None = "VN", industry: str | None = None,
-                market: str | None = None, sort: str = "trade",
+def v1_entities(q: str = "", country: str | None = None, industry: str | None = None,
+                industry_key: str | None = None, market: str | None = None, sort: str = "trade",
                 limit: int = Query(25, ge=1, le=200), offset: int = Query(0, ge=0)):
     """Paged company directory (filters are exact; use /entities/search for fuzzy matching)."""
     if country and country.upper() not in ("ALL", "GLOBAL"):
@@ -184,9 +184,26 @@ def v1_entities(q: str = "", country: str | None = "VN", industry: str | None = 
         raise HTTPException(400, "invalid sort; use trade | name | months")
     con = _conn()
     try:
-        return repo.list_entities(con, q=q or None, country=country, industry=industry,
+        data = repo.list_entities(con, q=q or None, country=country, industry=industry,
+                                  industry_key=industry_key,
                                   market=(market or "").upper() or None,
                                   sort=sort, limit=limit, offset=offset)
+        from gti import industries as industry_dict
+        for item in data.get("items", []):
+            item["industry_label"] = industry_dict.labels(item.get("industry"))
+        merged = {}
+        for facet in data.get("facets", {}).get("industries", []):
+            lab = industry_dict.labels(facet.get("industry"))
+            facet["label"] = lab
+            key = lab.get("key") or facet.get("industry")
+            slot = merged.setdefault(key, {"industry": facet.get("industry"), "industry_key": lab.get("key"),
+                                           "label": lab, "entities": 0, "countries": facet.get("countries", 0),
+                                           "raw": []})
+            slot["entities"] += facet.get("entities", 0)
+            slot["countries"] = max(slot["countries"], facet.get("countries", 0))
+            slot["raw"].append(facet.get("industry"))
+        data["facets"]["industries"] = sorted(merged.values(), key=lambda x: x["entities"], reverse=True)
+        return data
     finally:
         con.close()
 

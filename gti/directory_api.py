@@ -57,6 +57,48 @@ def persons(q: str = Query("", max_length=80), limit: int = Query(25, ge=1, le=1
     return {"total": total, "items": items, "limit": limit, "offset": offset}
 
 
+@router.get("/search/all")
+def search_all(q: str = Query(..., min_length=1, max_length=80),
+               limit: int = Query(10, ge=1, le=30)):
+    """Grouped search across companies, people and groups for the search centre."""
+    from gti import db as dbm
+    from gti import repo
+
+    con = dbm.connect()
+    con.row_factory = sqlite3.Row
+    try:
+        companies = repo.list_entities(con, q=q, limit=limit, offset=0, sort="name")
+        person_rows = con.execute(
+            """SELECT p.person_uid, p.name_zh, p.name_en, p.country_code, p.province,
+                      p.birth_year,
+                      (SELECT COUNT(DISTINCT o.entity_id) FROM officers o WHERE o.person_uid = p.person_uid) AS companies
+                 FROM persons p
+                WHERE p.name_zh LIKE ? OR p.name_en LIKE ?
+                ORDER BY companies DESC, p.name_zh LIMIT ?""",
+            ("%" + q + "%", "%" + q + "%", limit)).fetchall()
+        group_rows = con.execute(
+            """SELECT g.group_id, MAX(g.group_name) AS group_name, COUNT(*) AS members,
+                      COUNT(DISTINCT e.country_code) AS countries
+                 FROM group_members g LEFT JOIN entities e ON e.entity_id = g.member_uid
+                WHERE g.group_name LIKE ?
+                GROUP BY g.group_id ORDER BY members DESC LIMIT ?""",
+            ("%" + q + "%", limit)).fetchall()
+        return {
+            "q": q,
+            "companies": {"total": companies["total"], "items": companies["items"]},
+            "people": {"total": len(person_rows), "items": [{
+                "person_uid": r["person_uid"], "name": r["name_zh"], "name_en": r["name_en"],
+                "country": r["country_code"], "province": r["province"],
+                "birth_year": r["birth_year"], "companies": r["companies"],
+                "href": "#/person/" + r["person_uid"]} for r in person_rows]},
+            "groups": {"total": len(group_rows), "items": [{
+                "group_id": r["group_id"], "name": r["group_name"], "members": r["members"],
+                "countries": r["countries"], "href": "#/group/" + r["group_id"]} for r in group_rows]},
+        }
+    finally:
+        con.close()
+
+
 @router.get("/groups")
 def groups(q: str = Query("", max_length=80), limit: int = Query(25, ge=1, le=100),
            offset: int = Query(0, ge=0)):

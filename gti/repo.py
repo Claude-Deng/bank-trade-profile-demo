@@ -343,13 +343,19 @@ _LIST_SORTS = {
 }
 
 
-def list_entities(conn, q=None, country=None, industry=None, market=None, sort="trade", limit=25, offset=0):
+def list_entities(conn, q=None, country=None, industry=None, industry_key=None, market=None, sort="trade", limit=25, offset=0):
     """Paged entity listing for the company directory (no scoring, exact filters)."""
     where, params = [], []
     if country:
         where.append("e.country_code = ?"); params.append(country.upper())
     if industry:
         where.append("e.industry = ?"); params.append(industry)
+    if industry_key:
+        from gti import industries as industry_dict
+        raws = [raw for raw, key in industry_dict.RAW_TO_KEY.items() if key == industry_key]
+        if raws:
+            where.append("e.industry IN (%s)" % ",".join("?" * len(raws)))
+            params.extend(raws)
     if q:
         like = "%" + q.strip().lower() + "%"
         where.append("(lower(e.entity_name) LIKE ? OR lower(COALESCE(e.legal_name,'')) LIKE ? "

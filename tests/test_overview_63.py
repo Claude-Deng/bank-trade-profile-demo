@@ -76,8 +76,8 @@ def test_data_quality_marks_synthetic(ov):
 
 def test_frontend_renders_nine_modules_and_no_trade_first():
     src = web("app.js")
-    for marker in ["ov3.k.enterprises", "ov3.map.title", "ov3.ind.title", "ov3.feat.title",
-                   "ov3.rel.title", "ov3.grp.title", "ov3.risk.title", "ov3.ev.title", "ov3.ai.title"]:
+    for marker in ["ov3.kpi.enterprises", "ov3.map.title", "ov3.ind.title", "ov3.feat.title",
+                   "ov3.rel.title", "ov3.group.title", "ov3.risk.title", "ov3.recent.title", "ov3.ai.title"]:
         assert marker in src, marker
     dash = src[src.index("async function renderDashboard"):src.index("async function renderCompanies")]
     assert "trade_flow" not in dash and "by_country" not in dash, "home must not reuse the trade dashboard payload"
@@ -86,5 +86,5 @@ def test_frontend_renders_nine_modules_and_no_trade_first():
 
 def test_overview_i18n_three_languages():
     src = web("i18n.js")
-    for key in ["ov3.title", "ov3.k.enterprises", "ov3.map.title", "ov3.ai.title", "ov3.note"]:
+    for key in ["ov3.title", "ov3.kpi.enterprises", "ov3.map.title", "ov3.ai.title", "ov3.note"]:
         assert src.count('"%s"' % key) >= 3, key
