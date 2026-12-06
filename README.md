@@ -1,37 +1,3 @@
-# 快速开始（本地跑起来）
-
-```bash
-cd bank_demo_data
-pip install -r requirements.txt      # 仅运行服务
-pip install -r requirements-dev.txt  # 跑测试 / CI（含 pytest 与 httpx2）
-python -m uvicorn app:app --host 127.0.0.1 --port 8000
-```
-
-浏览器打开 `http://127.0.0.1:8000/`。Windows 上也可以直接双击 `启动演示.cmd`（没起服务会自动起，然后开浏览器）。
-
-不需要联网、不需要外部模型：`demo.db` 已经是生成好的演示库，`web/` 是原生 HTML/CSS/JS，没有前端构建步骤。
-
-重新生成演示数据：
-
-```bash
-python build_demo_data.py      # 生成 demo.db 与各 CSV
-python build_evidence.py       # 追加提单证据层（ports/buyers/bl_records）与英文标签
-```
-
-> 生成脚本会覆盖 `demo.db`，重跑后需要重启 uvicorn。
-
-## GTI Demo 1.3 — relationship network
-
-Named suppliers (import side), named buyers (bills of lading), country aggregates, edge-level evidence.
-See `GTI_DEMO_1_3.md`; screenshots in `docs/shots/demo13/`.
-
-## 给下一轮提示词作者的说明（Agent notes）
-
-- **English / for the prompt author:** `AGENT_NOTES.md` — what is real vs simulated, known weaknesses ranked by demo risk, traps that already cost time, three ready-to-use next briefs, and open questions.
-- 中文一句话：这份文件是给"写提示词的人"看的交接记录，不是产品文档；改需求前先读它，能省一轮返工。
-
----
-
 # GEI — Global Enterprise Intelligence · 全球企业情报
 
 **Global Enterprise Intelligence Platform**
@@ -62,6 +28,57 @@ GEI（Global Enterprise Intelligence，全球企业情报）面向全球企业�
 生成脚本：`build_demo_data.py`（Python 3，仅标准库）。库文件：`demo.db`（SQLite 3）。
 
 ---
+
+## 当前状态与演示数据
+
+- 版本：**GEI 6.1**（信息架构与品牌统一完成）。
+- 数据：`demo.db` 为**合成演示库**，1,138 家企业、5 万余条贸易记录、3,292 条知识产权、10,225 条风险事件；所有企业、单号、案件均为脚本生成，与真实主体无关。
+- 定位：贸易数据是 GEI 的重要能力之一，但产品整体是"企业情报平台"，不是贸易工具。
+- 已知限制：AI 情报顾问为规则引擎 + 可选 LLM 叙述（无多轮对话）；监控中心为历史事件汇总（非实时）；数据覆盖页仍为四维 + 身份分档。
+
+
+## 快速开始
+
+```bash
+cd bank_demo_data
+pip install -r requirements.txt      # 仅运行服务
+pip install -r requirements-dev.txt  # 跑测试 / CI（含 pytest 与 httpx2）
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+浏览器打开 `http://127.0.0.1:8000/`。Windows 上也可以直接双击 `启动演示.cmd`（没起服务会自动起，然后开浏览器）。
+
+不需要联网、不需要外部模型：`demo.db` 已经是生成好的演示库，`web/` 是原生 HTML/CSS/JS，没有前端构建步骤。
+
+重新生成演示数据：
+
+```bash
+python build_demo_data.py      # 生成 demo.db 与各 CSV
+python build_evidence.py       # 追加提单证据层（ports/buyers/bl_records）与英文标签
+```
+
+> 生成脚本会覆盖 `demo.db`，重跑后需要重启 uvicorn。
+
+---
+
+# 历史版本（GTI，仅存档）
+
+> 以下内容属于 GTI（Global Trade Intelligence）时期的历史文档，仅作版本记录保留，不代表当前 GEI 产品的定位与能力。
+
+## GTI Demo 1.3 — relationship network
+
+Named suppliers (import side), named buyers (bills of lading), country aggregates, edge-level evidence.
+See `GTI_DEMO_1_3.md`; screenshots in `docs/shots/demo13/`.
+
+
+## 给下一轮提示词作者的说明（Agent notes）
+
+- **English / for the prompt author:** `AGENT_NOTES.md` — what is real vs simulated, known weaknesses ranked by demo risk, traps that already cost time, three ready-to-use next briefs, and open questions.
+- 中文一句话：这份文件是给"写提示词的人"看的交接记录，不是产品文档；改需求前先读它，能省一轮返工。
+
+---
+
+# 附录：演示数据包与数据字典（GEI 仍适用）
 
 ## 一、包里有什么
 

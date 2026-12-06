@@ -1,4 +1,4 @@
-/* GTI Demo 1.0 — shell, router and page renderers. */
+/* GEI 6.1 — shell, router and page renderers. */
 (function () {
   "use strict";
 

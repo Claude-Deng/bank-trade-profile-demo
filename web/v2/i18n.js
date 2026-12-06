@@ -1,4 +1,4 @@
-/* GTI 6.0 — dictionary. English is the demo default. */
+/* GEI 6.1 — dictionary. English is the demo default. */
 window.I18N = {
   en: {
     "nav.overview": "Global Overview",

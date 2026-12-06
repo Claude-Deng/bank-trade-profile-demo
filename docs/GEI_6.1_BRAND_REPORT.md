@@ -45,7 +45,15 @@
 - 三语 ego 实测（1600×1000）：标题、Logo、产品名、平台说明、版本、页脚全部为 GEI；无 JS 报错；路由与 API 正常。
 - GitHub Actions：见本次推送后的 `gti-ci` 运行结果。
 
-## 五、说明
+## 五、6.1.1 收尾（本次）
+
+- `meta description` 改为 `GEI — Global Enterprise Intelligence Platform. Discover companies, understand relationships, identify risks and reveal opportunities.`，不再出现旧品牌。
+- 新增 Open Graph（`og:type/title/description/site_name`）与 Twitter Card（`twitter:card/title/description`），统一为 GEI。
+- 内部注释：`app.js` 头 `GTI Demo 1.0` → `GEI 6.1`；`i18n.js` 头 `GTI 6.0` → `GEI 6.1`。
+- `README.md` 重排：GEI 正式介绍 → 产品能力 → 当前状态与演示数据 → 快速开始 → 「历史版本（GTI，仅存档）」→ 附录（演示数据包与数据字典），历史 GTI 1.3 与 Agent notes 归入历史段。
+- 测试：`test_brand_gei.py` 扩到 8 项（meta/OG/Twitter、文件头、README 顺序）；全量 **303 passed**。
+
+## 六、说明
 
 - 产品定位统一为 "A Global Enterprise Intelligence Platform." 及四句价值陈述；贸易数据仍是重要能力，但不再作为产品整体定位。
 - 未做底层全面重命名，避免破坏 localStorage、路由、接口、数据库与测试引用。

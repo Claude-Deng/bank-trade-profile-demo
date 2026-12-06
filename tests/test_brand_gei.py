@@ -64,3 +64,27 @@ def test_api_still_serves_meta():
     assert r.status_code == 200
     assert r.json()["entities"]["total"] > 1000
     assert app_mod.app.title.startswith("GEI")
+
+
+def test_meta_and_social_tags_use_gei():
+    html = read("index.html")
+    assert 'name="description" content="GEI — Global Enterprise Intelligence Platform.' in html
+    assert "GTI" not in html.split("<body")[0]
+    for tag in ['property="og:title" content="GEI', 'name="twitter:title" content="GEI',
+                'property="og:site_name" content="GEI"']:
+        assert tag in html, tag
+
+
+def test_current_file_headers_are_gei():
+    assert read("app.js").startswith("/* GEI 6.1")
+    assert read("i18n.js").startswith("/* GEI 6.1")
+
+
+def test_readme_leads_with_gei_and_keeps_history_separate():
+    doc = io.open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+    first = doc.split("\n", 1)[0]
+    assert first.startswith("# GEI — Global Enterprise Intelligence"), first
+    i_hist = doc.index("# 历史版本（GTI，仅存档）")
+    assert doc.index("## 产品能力与实现状态") < i_hist
+    assert doc.index("## 快速开始") < i_hist
+    assert doc.index("## GTI Demo 1.3") > i_hist
