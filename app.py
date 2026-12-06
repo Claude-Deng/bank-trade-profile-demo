@@ -51,8 +51,10 @@ from gti.api import router as v1_router
 from gti.profile_api import router as profile_router  # noqa: E402
 from gti.directory_api import router as directory_router  # noqa: E402
 from gti.risk_api import router as risk_router  # noqa: E402
-from gti.trade_api import router as trade_router  # noqa: E402
+from gti.trade_api import router as trade_router
+from gti.overview_api import router as overview_router  # noqa: E402
 
+app.include_router(overview_router)
 app.include_router(v1_router)
 app.include_router(profile_router, prefix="/v1")
 app.include_router(directory_router)

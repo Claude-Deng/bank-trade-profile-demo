@@ -19,7 +19,7 @@ def test_browser_title_and_shell_branding():
     html = read("index.html")
     assert "<title>GEI — Global Enterprise Intelligence</title>" in html
     assert '<div class="mark">GEI</div>' in html
-    assert '<div>GEI 6.1</div>' in html
+    assert re.search(r'<div>GEI 6\.\d+</div>', html), "version line"
     assert ">GTI<" not in html
     assert "GTI 6.1" not in html
 
@@ -34,7 +34,7 @@ def test_i18n_brand_and_positioning_in_three_languages():
                    "Nền tảng tình báo doanh nghiệp toàn cầu",
                    "全球企业情报平台"]:
         assert phrase in src, phrase
-    assert src.count("GEI 6.1 ·") >= 3
+    assert len(re.findall(r"GEI 6\.\d+ ·", src)) >= 3, "footer version per language"
     assert "GTI 6.1 ·" not in src
 
 

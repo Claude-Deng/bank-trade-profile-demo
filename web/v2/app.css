@@ -733,3 +733,52 @@ th{position:sticky;top:0;z-index:2}
 /* GEI 6.2-A overview stability */
 #tab-overview > .card, #tab-overview .kpis .card { opacity: 1 !important; animation: none !important; }
 #tab-overview .kpis .card { background: #fff; }
+
+
+/* ---------- GEI 6.3 — global intelligence overview ---------- */
+.ov-band .ov-kpis { margin-top: 22px; grid-template-columns: repeat(6, minmax(0,1fr)); }
+@media (max-width: 1200px) { .ov-band .ov-kpis { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+.ov-search { display: flex; gap: 8px; flex-wrap: wrap; }
+.ov-select { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.35);
+  border-radius: 8px; padding: 0 12px; height: 42px; font: inherit; }
+.ov-select option { color: #16324a; }
+.ov-search input { flex: 1 1 320px; }
+.ovk.kpi { display: block; color: inherit; text-decoration: none; background: #fff; border: 1px solid var(--line);
+  border-radius: 12px; padding: 14px 16px; position: relative; }
+.ovk.kpi:hover { border-color: var(--blue); box-shadow: 0 6px 18px rgba(16,52,82,.08); }
+.ovk.kpi .lab { color: #6C8094; }
+.ovk.kpi .val { color: #123A5C; }
+.ovk.kpi .note { color: #7B8EA0; }
+.ov-card { margin-top: 14px; }
+.ov-map-info { margin-top: 8px; font-size: 12.5px; color: var(--muted); min-height: 18px; }
+.ov-feat { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.ov-ent { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+  text-decoration: none; color: inherit; background: #fff; }
+.ov-ent:hover { border-color: var(--blue); background: #F8FBFF; }
+.ov-ent-h { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.ov-ent-h b { font-size: 13.5px; color: #163A5A; }
+.ov-ent-s { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.ov-ent-c { display: flex; gap: 10px; font-size: 11.5px; color: #4A5F73; margin-top: 8px; flex-wrap: wrap; }
+.ov-ent-m { font-size: 11px; color: #8496A8; margin-top: 6px; }
+.ov-list { display: flex; flex-direction: column; }
+.ov-row { display: flex; justify-content: space-between; gap: 12px; align-items: center;
+  padding: 9px 0; border-bottom: 1px dashed var(--line); }
+.ov-row:last-child { border-bottom: 0; }
+.ov-row-link { text-decoration: none; color: inherit; }
+.ov-row-link:hover { background: #F7FAFD; }
+.ov-pair { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 13px; }
+.ov-pair a { color: var(--blue); text-decoration: none; }
+.ov-arrow { color: #90A4B8; }
+.ov-meta { display: flex; gap: 8px; align-items: center; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+.ov-date { color: #6C8094; font-variant-numeric: tabular-nums; }
+.ov-w { color: #94A6B8; }
+.ov-ai { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
+.ov-ai-card { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+  text-decoration: none; color: inherit; }
+.ov-ai-card:hover { border-color: var(--blue); background: #F8FBFF; }
+.ov-ai-card b { color: #163A5A; font-size: 13.5px; }
+.ov-ai-lines { display: flex; gap: 10px; font-size: 11.5px; color: #4A5F73; margin-top: 8px; flex-wrap: wrap; }
+.ov-note { margin-top: 10px; font-size: 11.5px; color: #8496A8; }
+.badge.warn { background: #FFF4E5; color: #A9641A; border: 1px solid #F3D9B2; }
+@media (max-width: 1100px) { .ov-feat { grid-template-columns: repeat(2, minmax(0,1fr)); } .ov-ai { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .ov-feat { grid-template-columns: 1fr; } }
