@@ -22,7 +22,13 @@ while (_y, _m) <= (2026, 9):
     if _m == 13:
         _y, _m = _y + 1, 1
 
-app = FastAPI(title="Trade Profile Demo")
+app = FastAPI(
+    title="GTI — Global Enterprise Intelligence",
+    description=("Global Enterprise Intelligence platform: company identity, ownership, "
+                 "people, corporate relationships, legal and compliance events, intellectual "
+                 "property, licences and business/trade activity. Demo data is synthetic."),
+    version="6.0",
+)
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 # V2 prototype front-end (independent of the v1 page, which stays as it is).

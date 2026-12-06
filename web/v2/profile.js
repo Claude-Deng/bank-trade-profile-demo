@@ -151,8 +151,23 @@
             <ul style="margin:6px 0 0;padding-left:18px;line-height:1.9">${(x.milestones || []).map((m) => `<li><b>${esc(String(m.year || ""))}</b> ${esc((window.STATE && window.STATE.lang) === "zh" ? (m.zh || "") : (m.en || m.zh || ""))}</li>`).join("")}</ul></div>` : ""}
         </div>
       </div>` : "";
+    const pv = e && e.provenance;
+    const pvCard = pv ? `
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head"><div><h3>${esc(T("pv.title"))}</h3><div class="sub">${esc(T("pv.sub"))}</div></div></div>
+        <div style="padding:0 16px 16px">
+          <div class="mini-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+            <div><div class="k">${esc(T("pv.source"))}</div><div>${esc((pv.source_type_label || {})[(window.STATE && window.STATE.lang) || 'zh'] || (pv.source_type_label || {}).en || pv.source_type || "—")}</div></div>
+            <div><div class="k">${esc(T("pv.status"))}</div><div>${esc((pv.verification_label || {})[(window.STATE && window.STATE.lang) || 'zh'] || (pv.verification_label || {}).en || pv.verification_status || "—")}</div></div>
+            <div><div class="k">${esc(T("pv.confidence"))}</div><div>${pv.confidence != null ? pv.confidence : "—"}</div></div>
+            <div><div class="k">${esc(T("pv.asof"))}</div><div>${esc(pv.as_of || "—")}</div></div>
+          </div>
+          <div style="margin-top:10px;font-size:12px;color:#6B7C8C">${esc(pv.evidence_description || "")}</div>
+        </div>
+      </div>` : "";
     return `
       ${intro}
+      ${pvCard}
       <div class="kpi-strip">
         ${cell(T("kpi.export"), fmt(c.export_usd), T("kpi.scope_lifetime"))}
         ${cell(T("kpi.import"), fmt(c.import_usd), T("kpi.scope_lifetime"))}

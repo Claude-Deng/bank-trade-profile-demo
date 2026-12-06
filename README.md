@@ -32,11 +32,28 @@ See `GTI_DEMO_1_3.md`; screenshots in `docs/shots/demo13/`.
 
 ---
 
-# 银行外贸企业画像 · 演示数据包
+# GTI — Global Enterprise Intelligence · 全球企业情报
 
-# 银行外贸企业画像 · 演示数据包
+**Global Enterprise Intelligence Platform**
+发现企业 · 理解关系 · 识别风险 · 发现商机
+*Discover companies. Understand relationships. Identify risks. Reveal business opportunities.*
 
-**这是演示数据，不是真实企业数据。** 企业名称、统一社会信用代码、报关记录全部由脚本合成，与任何真实主体无关；写进材料时保留"演示数据"标注。
+GTI 面向全球企业、银行、投资机构与商业服务机构，把企业身份、股权、人员、集团关系、法律事件、知识产权、经营许可与贸易活动整合为一张可追溯的企业情报网络。贸易数据是其中一个重要维度，不再是产品的全部。
+
+**这是演示数据，不是真实企业数据。** 企业名称、统一社会信用代码、报关记录、诉讼与知识产权条目全部由脚本合成，与任何真实主体无关；对外材料必须保留"演示数据 / synthetic"标注。
+
+## 产品能力与实现状态
+
+| 模块 | 能力 | 当前状态 |
+|---|---|---|
+| Global Enterprise Overview | 全球企业总览、市场与产品结构、数据覆盖 | 已实现 |
+| Company Intelligence | 企业档案：简介、发展历程、工商、股东、人员、集团、许可证 | 已实现 |
+| Ownership & Management | 股权结构、实际控制、高管任职 | 已实现（数据为合成） |
+| Corporate Relationship Network | 股权 / 高管 / 集团 / 贸易四类关系图谱与二层查询 | 已实现（一层+二层） |
+| Legal & Compliance Intelligence | 司法案件、行政处罚、经营异常、事件时间线 | 已实现（数据为合成） |
+| Intellectual Property Intelligence | 专利、商标、软件著作权、外观设计 | 已实现（数据为合成） |
+| Business & Trade Intelligence | 报关、提单、买家、供应商、市场与产品分析 | 已实现 |
+| AI Intelligence Advisor | 事实 / 发现 / 假设 / 风险 / 建议 / 数据缺口六层输出 | 部分实现（规则引擎 + 可选 LLM 叙述，尚无多轮对话） |
 
 生成脚本：`build_demo_data.py`（Python 3，仅标准库）。库文件：`demo.db`（SQLite 3）。
 

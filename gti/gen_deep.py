@@ -229,218 +229,7 @@ def _ip(con):
     return len(rows)
 
 
-def _persons(con):
-    rows = con.execute(
-        """SELECT p.person_uid, p.name_zh, p.name_en, p.gender, p.birth_year, p.country_code,
-                  p.province, p.bio FROM persons p"""
-    ).fetchall()
-    for p in rows:
-        seed = "person|" + p["person_uid"]
-        edu = _pick(UNIVERSITIES.get(p["country_code"] or "CN", UNIVERSITIES["CN"]), seed + "edu")
-        major = _pick(["工商管理", "机械工程", "国际贸易", "会计学", "电子信息工程", "法学"], seed + "major")
-        positions = con.execute(
-            """SELECT o.role, o.since, e.entity_name FROM officers o JOIN entities e ON e.entity_id=o.entity_id
-               WHERE o.person_uid=? ORDER BY o.since LIMIT 4""",
-            (p["person_uid"],),
-        ).fetchall()
-        career = [
-            {"from": str(o["since"] or "2015")[:4], "to": "", "org": o["entity_name"], "role": o["role"]}
-            for o in positions
-        ] or [{"from": "2014", "to": "2018", "org": "本地制造企业", "role": "部门经理"}]
-        career.insert(0, {"from": str((p["birth_year"] or 1980) + 22), "to": str((p["birth_year"] or 1980) + 26),
-                          "org": edu, "role": f"{major} 本科"})
-        summary = (
-            f"{p['name_zh']}，{p['birth_year'] or 1980} 年生，{p['province'] or ''}人，"
-            f"毕业于{edu}{major}专业，现任{career[-1]['org']}{career[-1]['role']}，"
-            f"在{('制造业与国际贸易' if p['country_code']=='CN' else '贸易与供应链')}领域有十余年经验。"
-        )
-        con.execute(
-            """INSERT OR REPLACE INTO person_profile_ext
-               (person_uid,summary_zh,summary_en,education_zh,career_json,birth_place,nationality,id_masked,risk_note_zh,
-                source_id,provenance,as_of)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (p["person_uid"], summary,
-             f"{p['name_en'] or p['name_zh']} graduated from {edu} and has over ten years of experience in manufacturing and trade.",
-             f"{edu} · {major} · 本科", json.dumps(career, ensure_ascii=False),
-             f"{p['province'] or ''}", "中国" if p["country_code"] == "CN" else "Việt Nam",
-             f"•••• •••• {1000 + _h(seed+'id') % 9000}", "", "src_syn_demo", PROVENANCE, AS_OF),
-        )
-    return len(rows)
-
-
-def _cases(con):
-    rows = con.execute(
-        """SELECT c.case_id, c.entity_id, c.case_no, c.cause, c.role, c.court, c.filed_at,
-                  c.closed_at, c.amount_usd, c.status, c.result, e.entity_name
-           FROM legal_cases c JOIN entities e ON e.entity_id=c.entity_id"""
-    ).fetchall()
-    for c in rows:
-        seed = "case|" + c["case_id"]
-        parties = con.execute("SELECT party_role, party_name FROM case_parties WHERE case_id=?", (c["case_id"],)).fetchall()
-        facts = (
-            f"{c['entity_name']}与相对方因{c['cause']}发生争议。原告主张被告未按约履行义务，"
-            f"造成直接经济损失；被告抗辩称履行障碍由外部因素导致。案件由{c['court']}受理，"
-            f"标的额约 {int(c['amount_usd'] or 0):,} 美元。"
-        )
-        claim = f"请求判令被告支付货款及违约金合计 {int(c['amount_usd'] or 0):,} 美元，并承担诉讼费用。"
-        judgment = (
-            f"法院经审理认为，双方合同关系成立，被告未完全履行交付义务，应承担相应责任。"
-            f"判决被告向原告支付 {int((c['amount_usd'] or 0) * 0.82):,} 美元及利息，驳回其余诉讼请求。"
-            if c["status"] in ("closed", "已结案")
-            else "案件仍在审理中，尚未作出生效判决。"
-        )
-        filed = c["filed_at"] or "2024-01-01"
-        try:
-            hearing = (datetime.strptime(str(filed)[:10], "%Y-%m-%d") + timedelta(days=45 + _h(seed + "h") % 60)).strftime("%Y-%m-%d")
-        except ValueError:
-            hearing = str(filed)[:10]
-        con.execute(
-            """INSERT OR REPLACE INTO legal_case_detail
-               (case_id,facts_zh,claim_zh,judgment_zh,judge,hearing_date,appeal_status,parties_json,evidence_json,
-                source_id,provenance,as_of)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (c["case_id"], facts, claim, judgment, _pick(CASE_JUDGES, seed + "judge"), hearing,
-             "未上诉" if c["status"] in ("closed", "已结案") else "待定",
-             json.dumps([{"role": p["party_role"], "name": p["party_name"]} for p in parties], ensure_ascii=False),
-             json.dumps(["合同原件", "往来函件", "付款凭证", "鉴定意见"], ensure_ascii=False),
-             "src_syn_demo", PROVENANCE, AS_OF),
-        )
-    return len(rows)
-
-
-def _penalties(con):
-    rows = con.execute("SELECT penalty_id, penalty_type, reason, amount_usd, decided_at, status FROM penalties").fetchall()
-    for p in rows:
-        seed = "pen|" + p["penalty_id"]
-        con.execute(
-            """INSERT OR REPLACE INTO penalty_detail
-               (penalty_id,legal_basis_zh,rectification_zh,payment_status,authority_level,
-                source_id,provenance,as_of)
-               VALUES (?,?,?,?,?,?,?,?)""",
-            (p["penalty_id"], PENALTY_BASIS.get(p["penalty_type"], "《行政处罚法》相关规定"),
-             f"责令限期整改：{p['reason']}相关问题须在 30 日内完成整改并提交书面报告。",
-             _pick(["已缴纳", "已缴纳", "分期缴纳", "整改中"], seed + "pay"),
-             _pick(["市级", "省级", "区县级"], seed + "lvl"),
-             "src_syn_demo", PROVENANCE, AS_OF),
-        )
-    return len(rows)
-
-
-def _licenses(con):
-    rows = con.execute("SELECT license_id, license_type, authority, issued_at, expires_at, status, scope FROM licenses").fetchall()
-    for l in rows:
-        seed = "lic|" + l["license_id"]
-        con.execute(
-            """INSERT OR REPLACE INTO license_detail
-               (license_id,scope_detail_zh,conditions_zh,issuing_level,renewal_note_zh,
-                source_id,provenance,as_of)
-               VALUES (?,?,?,?,?,?,?,?)""",
-            (l["license_id"], (l["scope"] or l["license_type"] or "许可事项") + "；许可范围以证书载明为准。",
-             LICENSE_CONDITIONS.get(l["license_type"], "须持续符合许可条件，变更事项应事先报批。"),
-             _pick(["国家级", "省级", "市级"], seed + "lvl"),
-             "到期前 90 日提交延续申请" if l["status"] == "valid" else "已过期，需重新申请",
-             "src_syn_demo", PROVENANCE, AS_OF),
-        )
-    return len(rows)
-
-
 TYPE_ZH = {"patent": "发明专利", "trademark": "注册商标", "design": "外观设计", "software": "软件著作权"}
-
-
-def _title_fix(conn):
-    rows = conn.execute("SELECT ip_id, entity_id, ip_type, title FROM ip_assets").fetchall()
-    n = 0
-    for r in rows:
-        d = conn.execute("SELECT abstract_zh, design_desc_zh, goods_zh, software_version, claim_1_zh FROM ip_detail WHERE ip_id=?", (r["ip_id"],)).fetchone()
-        if not d:
-            continue
-        ent = conn.execute("SELECT industry, entity_name FROM entities WHERE entity_id=?", (r["entity_id"],)).fetchone()
-        ind = (ent["industry"] if ent else "") or ""
-        ent_name = (ent["entity_name"] if ent else "") or ""
-        kind = TYPE_ZH.get(r["ip_type"], r["ip_type"])
-        base = (d["abstract_zh"] or d["design_desc_zh"] or d["goods_zh"] or d["software_version"] or "")
-        pat = r"^(本发明公开了一种|本发明公开了|外观设计|发明专利|实用新型|商标注册|软件著作权|软件|商标)+"
-        def clean(x):
-            if not x:
-                return x
-            t = x
-            for _ in range(8):
-                t = re.sub(pat, "", t).strip()
-            t = re.sub(r"(\s*·\s*(外观设计|发明专利|实用新型|商标|软件著作权))+$", "", t)
-            return re.sub(r"\s+", " ", t).strip()
-        clean_title = ((ent_name or ind or "企业")[:20] + " · " + kind)
-        if r["title"] != clean_title:
-            conn.execute("UPDATE ip_assets SET title=? WHERE ip_id=?", (clean_title, r["ip_id"]))
-            n += 1
-        if not clean(d["abstract_zh"]) and r["ip_type"] not in ("trademark",):
-            conn.execute("UPDATE ip_detail SET abstract_zh=? WHERE ip_id=?",
-                         ("%s相关技术方案（模拟生成）。" % kind, r["ip_id"]))
-        for col in ("abstract_zh", "design_desc_zh", "goods_zh"):
-            v = clean(d[col])
-            if v != d[col]:
-                conn.execute("UPDATE ip_detail SET %s=? WHERE ip_id=?" % col, (v, r["ip_id"]))
-        base = clean(base)
-        head = re.split(r"用于", base)[0].replace("「", "").replace("」", "").strip()
-        head = head[:24].strip(" ·-")
-        ent_name = (conn.execute("SELECT entity_name FROM entities WHERE entity_id=?", (r["entity_id"],)).fetchone() or [""])[0] or ""
-        title = ("%s · %s" % ((head or ent_name)[:26], kind)).strip(" ·")
-        conn.execute("UPDATE ip_assets SET title=? WHERE ip_id=?", (title, r["ip_id"]))
-        if r["ip_type"] == "patent":
-            abstract = (
-                f"本发明公开了一种{r['title']}，涉及{r['industry'] or '制造'}技术领域。"
-                f"通过优化结构设计与工艺参数，解决了现有方案中效率偏低、稳定性不足的问题，"
-                f"可应用于批量生产场景并降低单位能耗。"
-            )
-            claim1 = (
-                f"1. 一种{r['title']}，其特征在于，包括主体结构、连接组件与控制单元；"
-                f"所述连接组件设置于主体结构两侧，所述控制单元与连接组件电性连接，用于调节工作参数。"
-            )
-            detail = dict(abstract_zh=abstract, abstract_en=f"A {r['title']} is disclosed, improving efficiency and stability in {r['industry'] or 'manufacturing'}.",
-                          claims_n=6 + _h(seed + "cl") % 12, claim_1_zh=claim1,
-                          inventors="、".join(inventors), ipc_class=ipc,
-                          app_no=f"{r['country_code']}{year}{_h(seed+'app') % 90000 + 10000}",
-                          pub_no=f"{r['reg_no']}", pub_date=r["granted_at"] or r["filed_at"],
-                          expire_date=f"{year + 20}-12-31", trademark_classes=None, goods_zh=None,
-                          design_desc_zh=None, software_version=None,
-                          legal_status_zh="有效" if r["status"] in ("granted", "valid", "active") else "审查中")
-        elif r["ip_type"] == "trademark":
-            classes = [8 + _h(seed + "c") % 30, 35, 39]
-            detail = dict(abstract_zh=f"商标「{r['title']}」用于第{'、'.join(map(str, classes))}类商品与服务，已在主要出口市场完成布局。",
-                          abstract_en=f"Trademark {r['title']} registered in classes {', '.join(map(str, classes))}.",
-                          claims_n=None, claim_1_zh=None, inventors=None, ipc_class=None,
-                          app_no=f"TM{year}{_h(seed+'tm') % 90000 + 10000}", pub_no=r["reg_no"],
-                          pub_date=r["granted_at"], expire_date=f"{year + 10}-12-31",
-                          trademark_classes="、".join(map(str, classes)),
-                          goods_zh=f"第{classes[0]}类：{r['industry'] or '工业'}制品；第35类：进出口代理、广告；第39类：运输与仓储。",
-                          design_desc_zh=None, software_version=None, legal_status_zh="已注册")
-        elif r["ip_type"] == "design":
-            detail = dict(abstract_zh=f"外观设计「{r['title']}」用于{r['industry'] or '产品'}的外观造型，重点在轮廓与按键布局。",
-                          abstract_en=None, claims_n=None, claim_1_zh=None, inventors="、".join(inventors),
-                          ipc_class=None, app_no=f"DS{year}{_h(seed+'ds') % 90000 + 10000}", pub_no=r["reg_no"],
-                          pub_date=r["granted_at"], expire_date=f"{year + 15}-12-31",
-                          trademark_classes=None, goods_zh=None,
-                          design_desc_zh="整体造型圆角矩形，正面为一体化面板，背面为三段式纹理。",
-                          software_version=None, legal_status_zh="有效")
-        else:  # copyright / software
-            detail = dict(abstract_zh=f"软件「{r['title']}」用于{r['industry'] or '业务'}数据采集与流程管理，含权限、报表与接口模块。",
-                          abstract_en=None, claims_n=None, claim_1_zh=None, inventors="、".join(inventors),
-                          ipc_class=None, app_no=f"CR{year}{_h(seed+'cr') % 90000 + 10000}", pub_no=r["reg_no"],
-                          pub_date=r["granted_at"] or r["filed_at"], expire_date=f"{year + 50}-12-31",
-                          trademark_classes=None, goods_zh=None, design_desc_zh=None,
-                          software_version=f"V{1 + _h(seed+'ver') % 3}.{_h(seed+'ver2') % 9}",
-                          legal_status_zh="已登记")
-        con.execute(
-            """INSERT OR REPLACE INTO ip_detail
-               (ip_id,abstract_zh,abstract_en,claims_n,claim_1_zh,inventors,ipc_class,app_no,pub_no,pub_date,
-                expire_date,trademark_classes,goods_zh,design_desc_zh,software_version,legal_status_zh,
-                source_id,provenance,as_of)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (r["ip_id"], detail["abstract_zh"], detail["abstract_en"], detail["claims_n"], detail["claim_1_zh"],
-             detail["inventors"], detail["ipc_class"], detail["app_no"], detail["pub_no"], detail["pub_date"],
-             detail["expire_date"], detail["trademark_classes"], detail["goods_zh"], detail["design_desc_zh"],
-             detail["software_version"], detail["legal_status_zh"], "src_syn_demo", PROVENANCE, AS_OF),
-        )
-    return len(rows)
 
 
 def _persons(con):
@@ -603,13 +392,17 @@ def _final_titles(conn):
     return conn.total_changes
 
 def build(conn: sqlite3.Connection) -> dict:
-    return {
+    """Idempotent: every statement is INSERT OR REPLACE / UPDATE."""
+    out = {
         "companies": _company(conn),
         "ip": _ip(conn),
         "persons": _persons(conn),
         "cases": _cases(conn),
         "penalties": _penalties(conn),
         "licenses": _licenses(conn),
-        "title_fix": _title_fix(conn),
-        "title_fix": _title_fix(conn),
     }
+    _title_fix(conn)
+    _final_titles(conn)
+    out["titles"] = conn.execute(
+        "SELECT COUNT(*) FROM ip_assets WHERE title LIKE '% · %'").fetchone()[0]
+    return out

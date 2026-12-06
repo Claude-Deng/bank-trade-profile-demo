@@ -1,7 +1,7 @@
 /* Bilingual strings. Keep keys flat; data values come from the API. */
 window.I18N = {
   zh: {
-    "app.title": "外贸企业画像",
+    "app.title": "外贸企业画像（旧版）",
     "app.subtitle": "基于报关与提单数据的查询服务",
     "app.demoBadge": "演示数据",
     "app.asOf": "数据截至",

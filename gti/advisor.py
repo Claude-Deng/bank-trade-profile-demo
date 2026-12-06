@@ -9,6 +9,7 @@ keeps working with no model at all.
 """
 
 import json
+import re
 import os
 import urllib.request
 from . import opportunity_engine, peer_intel, relations
@@ -53,7 +54,7 @@ def build_context(conn, uid, months=18):
 
 
 def _facts(ctx):
-    out = []
+    out = ["All underlying records are synthetic demo data; no registry or filing was verified."]
     cov = ctx.get("coverage") or {}
     if cov.get("months"):
         out.append(f"Exports {cov.get('months')} months, total {cov.get('export_usd', 0):,.0f} USD.")
@@ -72,12 +73,21 @@ def _report(ctx, task):
     findings = [f"{o['opportunity_type']} in {o['target_market'] or 'domestic/supply'}: "
                 f"score {o['opportunity_score']}, confidence {o['confidence_band']}" for o in top]
     gaps = sorted({g["key"] for o in opps for g in o.get("data_gaps", [])})
+    risks = []
+    for o in top:
+        for g in o.get("data_gaps", []):
+            if g.get("key") in ("gap_candidate_unverified", "gap_buyer_evidence", "gap_theoretical"):
+                risks.append("Opportunity in %s rests on %s." % (o.get("target_market") or "supply side", g.get("key")))
+    if not opps:
+        risks.append("No opportunity passed the evidence threshold; acting now would be speculative.")
+    risks.append("Synthetic provenance: conclusions must not be presented as verified market facts.")
     return {
         "task": task,
         "entity": ctx.get("entity"),
         "sections": [
             {"key": "fact", "kind": "fact", "title": "Observed evidence", "lines": facts or ["No trade evidence."]},
             {"key": "finding", "kind": "finding", "title": "Analytical findings", "lines": findings or ["No opportunity passed the evidence threshold."]},
+            {"key": "risk", "kind": "risk", "title": "Risks and limitations", "lines": risks[:6]},
             {"key": "hyp", "kind": "hypothesis", "title": "Hypotheses to validate",
              "lines": ["Peer activity is a signal of market access, not proof of demand.",
                        "Buyer records are a sample of purchases; they do not imply intent."]},
@@ -86,8 +96,35 @@ def _report(ctx, task):
             {"key": "gap", "kind": "gap", "title": "Data gaps", "lines": gaps or ["none recorded"]},
         ],
         "evidence_level": "synthetic",
+        "disclosures": [
+            "Synthetic demo dataset: company, trade and legal records are generated, not registered facts.",
+            "No external verification was performed for this report.",
+            "Recommendations are rule-based and must be validated before any commercial action.",
+        ],
         "rule_version": opportunity_engine.RULE_VERSION,
     }
+
+
+_NUM = re.compile(r"\d[\d,\.]*")
+
+
+def _numbers(text):
+    out = set()
+    for token in _NUM.findall(text or ""):
+        try:
+            out.add(round(float(token.replace(",", "")), 2))
+        except ValueError:
+            pass
+    return out
+
+
+def _llm_safe(text, allowed_text):
+    """Reject LLM prose that cites numbers absent from the computed evidence."""
+    if not text:
+        return None
+    allowed = _numbers(allowed_text)
+    cited = _numbers(text)
+    return text if cited <= allowed else None
 
 
 def _llm(prompt):
@@ -118,8 +155,12 @@ def advise(conn, uid, task="company_report", months=18, question=None):
         return {}
     report = _report(ctx, task)
     text = _llm(json.dumps({"task": task, "question": question, "context": ctx}, default=str)[:12000])
-    report["narrative"] = text or None
-    report["llm_used"] = bool(text)
+    allowed = " ".join([str(x) for sec in report["sections"] for x in sec["lines"]])
+    safe = _llm_safe(text, allowed)
+    report["narrative"] = safe
+    report["llm_used"] = bool(safe)
+    if text and not safe:
+        report["disclosures"].append("LLM narrative discarded: it cited numbers not present in the computed evidence.")
     if question:
         report["question"] = question
     return report

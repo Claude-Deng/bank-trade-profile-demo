@@ -447,6 +447,22 @@ def corporate_graph(uid: str, limit: int = 40, depth: int = 1):
                         continue
                     extra.append(d)
             rows = rows + extra[: max(0, lim - len(rows))]
+        # integrity: drop unresolved edges and self-loops, dedupe by rel_id, sort for stability
+        clean, seen_ids = [], set()
+        for r in rows:
+            if not r.get("src_uid") or not r.get("dst_uid") or r["src_uid"] == r["dst_uid"]:
+                continue
+            if r["rel_id"] in seen_ids:
+                continue
+            if not r.get("src_name") or not r.get("dst_name"):
+                continue
+            seen_ids.add(r["rel_id"])
+            r["direction"] = "out" if r.get("src_uid") == uid else "in"
+            r["kind"] = ("executive" if r.get("relation_type") == "executive"
+                         else "subsidiary" if r.get("relation_type") == "subsidiary" else "shareholder")
+            clean.append(r)
+        clean.sort(key=lambda x: (-(x.get("weight") or 0), x["rel_id"]))
+        rows = clean
         nodes, seen = [], set()
         for r in rows:
             for side in ("src", "dst"):

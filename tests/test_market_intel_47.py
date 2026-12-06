@@ -122,7 +122,8 @@ def test_advisor_sections():
     c = conn()
     rep = advisor.advise(c, "vn-core-01", "executive_brief")["sections"]
     keys = [s["key"] for s in rep]
-    assert keys == ["fact", "finding", "hyp", "rec", "gap"], keys
+    assert keys == ["fact", "finding", "risk", "hyp", "rec", "gap"], keys
+    assert any("synthetic" in x.lower() for x in rep[0]["lines"]), "facts must disclose synthetic provenance"
     assert rep[0]["lines"], "facts empty"
 
 
@@ -182,7 +183,7 @@ def main():
     check("engine outputs ranked with confidence", test_engine_outputs)
     check("engine differs per company", test_engine_differs_by_company)
     check("empty company insufficient", test_engine_empty_company)
-    check("advisor five sections", test_advisor_sections)
+    check("advisor six sections", test_advisor_sections)
     check("advisor falls back without LLM", test_advisor_no_llm)
     check("advisor unknown entity", test_advisor_unknown_entity)
     check("engine deterministic", test_engine_deterministic)

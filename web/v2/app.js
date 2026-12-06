@@ -1000,7 +1000,9 @@ async function renderCompany(view, uid, __seqGuard) {
     if (h.k === "trend") return T("report.h.trend", { value: h.value });
     if (h.k === "concentration") return T("report.h.concentration", { value: h.value, country: h.country || "" });
     if (h.k === "buyer") return T("report.h.buyer", { value: h.value });
-    return h.k + ": " + h.value;
+    if (h.k === "buyer_share") return T("report.h.buyer_share", { value: h.value });
+    if (h.k === "window") return T("report.h.window", { value: h.value });
+    return h.value != null ? String(h.value) : "";
   }
 
   function recLine(x) {
@@ -1141,6 +1143,9 @@ async function renderCompany(view, uid, __seqGuard) {
       view.innerHTML = `<div class="card"><div class="empty">${esc(String(err.message || err))}</div></div>`;
       return;
     }
+    let adv = null;
+    try { adv = await get("/entities/" + encodeURIComponent(uid) + "/advisor?task=executive_brief"); }
+    catch (err) { adv = null; }
     const name = r.name || uid;
     view.innerHTML = `
       <div class="page-head">
@@ -1198,6 +1203,16 @@ async function renderCompany(view, uid, __seqGuard) {
           ${bullet(r.gaps, gapLine)}
           <div class="note">${esc(T("report.method"))} — ${esc(T("report.method.body"))}</div>
         </section>
+        ${adv && Array.isArray(adv.sections) ? adv.sections.filter((x) => x.key === "risk").map((sec) => `
+        <section class="card">
+          <h2><span class="tag risk">${esc(T("adv.sec.risk"))}</span></h2>
+          ${bullet(sec.lines, (x) => x)}
+        </section>`).join("") : ""}
+        ${adv && Array.isArray(adv.disclosures) ? `
+        <section class="card">
+          <h2><span class="tag">${esc(T("adv.disclosures"))}</span></h2>
+          ${bullet(adv.disclosures, (x) => x)}
+        </section>` : ""}
       </div>`;
     $("#rep-back").addEventListener("click", () => { location.hash = "#/entity/" + state.uid; });
     $("#rep-print").addEventListener("click", () => window.print());

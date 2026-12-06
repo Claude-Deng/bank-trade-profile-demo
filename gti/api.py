@@ -200,7 +200,25 @@ def v1_entity(uid: str):
         conn.close()
     if not data:
         raise HTTPException(status_code=404, detail="entity not found: %s" % uid)
+    conn = _conn()
+    try:
+        row = conn.execute("SELECT source_id, source_type, verification_status, confidence, as_of, evidence_description "
+                           "FROM entities WHERE uid=?", (uid,)).fetchone()
+    finally:
+        conn.close()
+    from gti import provenance
+    data["provenance"] = provenance.describe(row) if row else None
     return data
+
+
+@router.get("/provenance")
+def v1_provenance():
+    from gti import provenance
+    conn = _conn()
+    try:
+        return provenance.summary(conn)
+    finally:
+        conn.close()
 
 
 @router.get("/entities/{uid}/shipments")
@@ -213,7 +231,25 @@ def v1_shipments(uid: str):
         conn.close()
     if not data:
         raise HTTPException(status_code=404, detail="entity not found: %s" % uid)
+    conn = _conn()
+    try:
+        row = conn.execute("SELECT source_id, source_type, verification_status, confidence, as_of, evidence_description "
+                           "FROM entities WHERE uid=?", (uid,)).fetchone()
+    finally:
+        conn.close()
+    from gti import provenance
+    data["provenance"] = provenance.describe(row) if row else None
     return data
+
+
+@router.get("/provenance")
+def v1_provenance():
+    from gti import provenance
+    conn = _conn()
+    try:
+        return provenance.summary(conn)
+    finally:
+        conn.close()
 
 
 @router.get("/dashboard")
@@ -239,7 +275,25 @@ def v1_network(uid: str):
         conn.close()
     if not data:
         raise HTTPException(status_code=404, detail="entity not found: %s" % uid)
+    conn = _conn()
+    try:
+        row = conn.execute("SELECT source_id, source_type, verification_status, confidence, as_of, evidence_description "
+                           "FROM entities WHERE uid=?", (uid,)).fetchone()
+    finally:
+        conn.close()
+    from gti import provenance
+    data["provenance"] = provenance.describe(row) if row else None
     return data
+
+
+@router.get("/provenance")
+def v1_provenance():
+    from gti import provenance
+    conn = _conn()
+    try:
+        return provenance.summary(conn)
+    finally:
+        conn.close()
 
 
 @router.get("/entities/{uid}/relations")
@@ -272,7 +326,25 @@ def v1_report(uid: str):
         conn.close()
     if not data:
         raise HTTPException(status_code=404, detail="entity not found: %s" % uid)
+    conn = _conn()
+    try:
+        row = conn.execute("SELECT source_id, source_type, verification_status, confidence, as_of, evidence_description "
+                           "FROM entities WHERE uid=?", (uid,)).fetchone()
+    finally:
+        conn.close()
+    from gti import provenance
+    data["provenance"] = provenance.describe(row) if row else None
     return data
+
+
+@router.get("/provenance")
+def v1_provenance():
+    from gti import provenance
+    conn = _conn()
+    try:
+        return provenance.summary(conn)
+    finally:
+        conn.close()
 
 
 @router.get("/entities/{uid}/opportunities")
@@ -285,7 +357,25 @@ def v1_opportunities(uid: str):
         conn.close()
     if not data:
         raise HTTPException(status_code=404, detail="entity not found: %s" % uid)
+    conn = _conn()
+    try:
+        row = conn.execute("SELECT source_id, source_type, verification_status, confidence, as_of, evidence_description "
+                           "FROM entities WHERE uid=?", (uid,)).fetchone()
+    finally:
+        conn.close()
+    from gti import provenance
+    data["provenance"] = provenance.describe(row) if row else None
     return data
+
+
+@router.get("/provenance")
+def v1_provenance():
+    from gti import provenance
+    conn = _conn()
+    try:
+        return provenance.summary(conn)
+    finally:
+        conn.close()
 
 
 @router.get("/fx")

@@ -61,7 +61,7 @@ def main():
     try:
         with urllib.request.urlopen(BASE + "/v2/", timeout=15) as resp:
             html = resp.read().decode("utf-8")
-        check("v2 shell 200", resp.status == 200 and "Global Trade Intelligence" in html and "app.js?v=" in html)
+        check("v2 shell 200", resp.status == 200 and "Global Enterprise Intelligence" in html and "app.js?v=" in html)
     except Exception as exc:  # noqa: BLE001
         check("v2 shell 200", False, str(exc))
 
