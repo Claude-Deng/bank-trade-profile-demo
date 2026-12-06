@@ -10,15 +10,17 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PYTHONIOENCODING: utf-8
-      CI_DB: ${{ runner.temp }}/ci-migrate.db
-      DEMO_DB: ${{ runner.temp }}/ci-demo.db
-      UVICORN_LOG: ${{ runner.temp }}/uvicorn.log
-      UVICORN_PID: ${{ runner.temp }}/uvicorn.pid
+      CI_DB: ${{ github.workspace }}/.ci/ci-migrate.db
+      DEMO_DB: ${{ github.workspace }}/.ci/ci-demo.db
+      UVICORN_LOG: ${{ github.workspace }}/.ci/uvicorn.log
+      UVICORN_PID: ${{ github.workspace }}/.ci/uvicorn.pid
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
+      - name: prepare workspace dir
+        run: mkdir -p .ci
       - name: install
         run: |
           python -m pip install -U pip
