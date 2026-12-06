@@ -1,6 +1,6 @@
 # GEI 6.3.3 — UX Continuity & Interaction Polish · Implementation Report
 
-Branch: `main` · Base: `2e0cae5` · Commit: see §8 · Date: 2026-12-06
+Branch: `main` · Base: `2e0cae5` · Commit: `e4fa4cf` · Date: 2026-12-06
 
 ## 1. Summary
 
@@ -100,5 +100,6 @@ These are recorded in the audit and are not claimed as fixed.
 ## 8. Git / CI
 
 - Branch: `main`
-- Implementation commit: `PENDING` (this file is committed with it)
-- GitHub Actions: recorded after the push in the delivery message.
+- Implementation commit: `e4fa4cf` — `feat(gei-6.3.3): single-pass company shell, tab-local routing, scroll memory and stable lists`
+- GitHub Actions: `47621352746` (`e4fa4cf`, branch `main`) — **success**
+- Local full suite: `349 passed` in 51.5 s (adds `tests/test_ux_633.py`, 13 checks)
