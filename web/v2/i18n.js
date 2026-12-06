@@ -2717,3 +2717,55 @@ window.L = function (lang, key, vars) {
   });
   return s;
 };
+
+/* GEI 6.2-A enterprise overview */
+(function () {
+  var add = {
+    en: {
+      "tab.overview": "Enterprise Overview", "tab.graph": "Relationship Network",
+      "ov.kpi.related": "Related companies", "ov.kpi.related.note": "group and ownership links",
+      "ov.kpi.holders": "Shareholders", "ov.kpi.people": "Key people",
+      "ov.kpi.events": "Legal & risk events", "ov.kpi.events.note": "last 24 months",
+      "ov.kpi.ip": "IP assets", "ov.kpi.licences": "Licences",
+      "ov.kpi.months": "Trade months", "ov.kpi.partners": "Partner countries",
+      "ov.recent": "Recent intelligence", "ov.recent.sub": "registry, ownership, people and legal events",
+      "ov.col.title": "Event", "ov.relations": "Relationship summary",
+      "ov.relations.sub": "main shareholders, managers and group",
+      "ov.group.note": "{n} known group members",
+      "ov.ai.open": "Open AI advisor"
+    },
+    vi: {
+      "tab.overview": "Tổng quan doanh nghiệp", "tab.graph": "Mạng lưới quan hệ",
+      "ov.kpi.related": "Công ty liên quan", "ov.kpi.related.note": "liên kết tập đoàn và sở hữu",
+      "ov.kpi.holders": "Cổ đông", "ov.kpi.people": "Ban lãnh đạo",
+      "ov.kpi.events": "Sự kiện pháp lý & rủi ro", "ov.kpi.events.note": "24 tháng gần nhất",
+      "ov.kpi.ip": "Sở hữu trí tuệ", "ov.kpi.licences": "Giấy phép",
+      "ov.kpi.months": "Số tháng thương mại", "ov.kpi.partners": "Quốc gia đối tác",
+      "ov.recent": "Thông tin gần đây", "ov.recent.sub": "thay đổi đăng ký, sở hữu, nhân sự, pháp lý",
+      "ov.col.title": "Sự kiện", "ov.relations": "Tóm tắt quan hệ",
+      "ov.relations.sub": "cổ đông, quản lý và tập đoàn",
+      "ov.group.note": "{n} thành viên tập đoàn đã biết",
+      "ov.ai.open": "Mở cố vấn AI"
+    },
+    zh: {
+      "tab.overview": "企业情报总览", "tab.graph": "关系图谱",
+      "ov.kpi.related": "关联企业", "ov.kpi.related.note": "集团与股权关联",
+      "ov.kpi.holders": "股东与控制人", "ov.kpi.people": "管理团队",
+      "ov.kpi.events": "司法与风险事件", "ov.kpi.events.note": "近 24 个月",
+      "ov.kpi.ip": "知识产权", "ov.kpi.licences": "经营许可",
+      "ov.kpi.months": "贸易月份", "ov.kpi.partners": "贸易伙伴国家",
+      "ov.recent": "重要情报动态", "ov.recent.sub": "注册变更、股权、人员与司法事件",
+      "ov.col.title": "事件", "ov.relations": "关联关系摘要",
+      "ov.relations.sub": "主要股东、管理人员与集团",
+      "ov.group.note": "已知集团成员 {n} 家",
+      "ov.ai.open": "打开 AI 情报"
+    }
+  };
+  Object.keys(add).forEach(function (lang) {
+    Object.assign(window.I18N[lang], add[lang]);
+  });
+})();
+
+Object.assign(window.I18N.en, {"risk.col.date": "Date", "risk.col.type": "Type"});
+Object.assign(window.I18N.vi, {"risk.col.date": "Ngày", "risk.col.type": "Loại"});
+Object.assign(window.I18N.zh, {"risk.col.date": "日期", "risk.col.type": "类型"});

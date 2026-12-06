@@ -34,11 +34,12 @@ def test_nav_has_seven_top_groups():
         assert h in joined, h
 
 
-def test_entity_profile_has_eight_panes():
+def test_entity_profile_has_ten_panes():
     src = js("profile.js")
     block = src[src.index("const PANES = {"):src.index("};", src.index("const PANES = {"))]
     panes = re.findall(r'(\w+): [A-Za-z]', block)
-    assert panes == ["profile", "ownership", "people", "group", "legal", "ip", "licences", "trade"], panes
+    assert panes == ["overview", "profile", "ownership", "people", "group", "graph",
+                     "legal", "ip", "licences", "trade"], panes
 
 
 def test_legacy_routes_are_mapped():

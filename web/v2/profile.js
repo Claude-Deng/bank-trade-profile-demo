@@ -16,6 +16,15 @@
     return "$" + n.toFixed(0);
   }
   function pct(v) { return v == null ? "—" : Number(v).toFixed(1) + "%"; }
+  function plabel(x) {
+    return x.label_zh || x.label_en || x.label || x.label_vi || x.chapter || x.hs_chapter || "—";
+  }
+
+  function trim(s, n) {
+    s = String(s == null ? "" : s).replace(/\s+/g, " ").trim();
+    return s.length > n ? s.slice(0, n - 1) + "…" : s;
+  }
+
   function num(v) { return v == null ? "—" : Number(v).toLocaleString("en-US"); }
   function T(k, v) {
     var lang = (window.STATE && window.STATE.lang) || localStorage.getItem("gti.lang") || "en";
@@ -190,6 +199,97 @@
 
   function registrationPane(reg, shs, ctrl) {
     return profilePane(reg, null) + ownershipPane(reg, shs, ctrl);
+  }
+
+
+  function overviewPane(e, rel, ev, grp, shs, off, ip, lic, ext, uid) {
+    const cov = (rel && rel.coverage) || {};
+    const months = Number(cov.months_with_data != null ? cov.months_with_data : cov.months || 0);
+    const partners = (rel && rel.markets || []).length;
+    const grpN = grp && grp.group ? (grp.group.member_count || (grp.members || []).length) : 0;
+    const shsN = (shs && (shs.total != null ? shs.total : (shs.items || []).length)) || 0;
+    const offN = (off && (off.total != null ? off.total : (off.items || []).length)) || 0;
+    const evN = (ev && ev.total) || 0;
+    const ipN = (ip && ip.total) || 0;
+    const licN = (lic && lic.total) || 0;
+    const idn = (e.identifiers || [])[0] || {};
+    const kpi = (lab, val, note) =>
+      `<div class="card kpi"><div class="accent"></div><div class="lab">${esc(lab)}</div>
+        <div class="val">${val == null ? "—" : esc(val)}</div>${note ? `<div class="note">${esc(note)}</div>` : ""}</div>`;
+    const hasTrade = months > 0;
+    const monthly = (rel && rel.monthly) || [];
+    const exp = Number(cov.export_usd || 0), imp = Number(cov.import_usd || 0);
+    const chapters = (exp >= imp ? (rel && rel.chapters) : (rel && rel.sourcing_chapters)) || [];
+    const prod = chapters.slice(0, 6).map((p) => ({ label: plabel(p), value: p.usd }));
+    const flowHtml = hasTrade && monthly.length
+      ? `<div id="ov-flow" style="position:relative"></div>`
+      : `<div class="empty">${esc(T("company.kpi.no_rel"))}</div>`;
+    const topEvents = ((ev && ev.items) || []).slice(0, 5).map((x, i) => {
+      const t = x.event_date || x.date || "";
+      const cat = x.category || x.type || "";
+      const title = x.title_zh || x.title || x.cause || x.summary || "";
+      const sev = Number(x.severity || 0);
+      const badge = sev >= 3 ? "warn" : (sev >= 2 ? "info" : "mut");
+      return `<tr data-kind="ev" data-id="${esc(x.event_id || x.id || "")}" data-i="${i}" style="cursor:pointer">
+        <td class="mono">${esc(t)}</td><td><span class="badge ${badge} dot">${esc(cat)}</span></td>
+        <td>${esc(trim(title, 46))}</td></tr>`;
+    }).join("") || `<tr><td colspan="3" class="sub">${esc(T("common.none"))}</td></tr>`;
+    const holders = ((shs && shs.items) || []).slice(0, 3).map((h) =>
+      `<div class="rowlink" data-kind="${(h.holder_type || "").toUpperCase() === "E" && h.holder_uid ? "entity" : ""}" ${h.holder_uid ? `data-id="${esc(h.holder_uid)}"` : ""}>
+        <span>${esc(h.holder_name || "—")}</span><b>${esc(pct(h.share_pct))}</b></div>`).join("") ||
+      `<div class="sub">${esc(T("common.none"))}</div>`;
+    const people = ((off && off.items) || []).slice(0, 3).map((o) =>
+      `<div class="rowlink" data-kind="person" data-id="${esc(o.person_uid || "")}">
+        <span>${esc(o.person_name || "—")}</span><span class="sub">${esc(o.role || o.title || "")}</span></div>`).join("") ||
+      `<div class="sub">${esc(T("common.none"))}</div>`;
+    return `
+      <div class="card" style="margin-bottom:12px">
+        <div class="identity">
+          <div style="min-width:0">
+            <div class="meta">
+              <span>${esc(e.country_code || "")}${e.province ? " · " + esc(e.province) : ""}</span>
+              ${e.industry ? `<span>${esc(e.industry)}</span>` : ""}
+              ${e.established_year ? `<span>${esc(T("company.established"))} ${esc(e.established_year)}</span>` : ""}
+              ${idn.identifier_value ? `<span class="mono">${esc(idn.identifier_type)} ${esc(idn.identifier_value)}</span>` : ""}
+            </div>
+            <div class="meta" style="margin-top:8px">
+              <span class="badge warn dot">${esc(T("data." + (e.data_status || "synthetic")))}</span>
+              <span class="badge mut">${esc(T("tier." + (e.identity_status || "unverified")))}</span>
+              ${e.status ? `<span class="badge mut">${esc(e.status)}</span>` : ""}
+            </div>
+          </div>
+          <div class="right"><a class="btn ghost" href="#/report/${esc(uid)}">${esc(T("ov.ai.open"))}</a></div>
+        </div>
+      </div>
+      <div class="kpis" style="margin-bottom:12px">
+        <div class="card kpi"><div class="accent"></div><div class="lab">${esc(T("ov.kpi.related"))}</div><div class="val">${grpN}</div><div class="note">${esc(T("ov.kpi.related.note"))}</div></div>
+        <div class="card kpi"><div class="accent"></div><div class="lab">${esc(T("ov.kpi.holders"))}</div><div class="val">${shsN}</div></div>
+        <div class="card kpi"><div class="accent"></div><div class="lab">${esc(T("ov.kpi.people"))}</div><div class="val">${offN}</div></div>
+        <div class="card kpi"><div class="accent"></div><div class="lab">${esc(T("ov.kpi.events"))}</div><div class="val">${evN}</div><div class="note">${esc(T("ov.kpi.events.note"))}</div></div>
+        <div class="card kpi"><div class="accent"></div><div class="lab">${esc(T("ov.kpi.ip"))}</div><div class="val">${ipN}</div></div>
+        <div class="card kpi"><div class="accent"></div><div class="lab">${esc(T("ov.kpi.licences"))}</div><div class="val">${licN}</div></div>
+        <div class="card kpi"><div class="accent"></div><div class="lab">${esc(T("ov.kpi.months"))}</div><div class="val">${hasTrade ? months : "—"}</div><div class="note">${esc(hasTrade ? ((cov.first_month || "—") + " → " + (cov.last_month || "—")) : T("company.kpi.no_rel"))}</div></div>
+        <div class="card kpi"><div class="accent"></div><div class="lab">${esc(T("ov.kpi.partners"))}</div><div class="val">${hasTrade ? partners : "—"}</div></div>
+      </div>
+      <div class="grid g-2-1" style="margin-bottom:12px">
+        <div class="card"><div class="card-head"><div><h3>${esc(T("company.trend"))}</h3>
+          <div class="sub">${esc(T("company.trend.sub"))}</div></div></div>${flowHtml}</div>
+        <div class="card"><div class="card-head"><div><h3>${esc(T("company.products"))}</h3>
+          <div class="sub">${esc(T("company.products.sub"))}</div></div></div>
+          ${prod.length ? `<div id="ov-bars" class="bars"></div>` : `<div class="empty">—</div>`}</div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><div class="card-head"><div><h3>${esc(T("ov.recent"))}</h3>
+          <div class="sub">${esc(T("ov.recent.sub"))}</div></div></div>
+          <table><thead><tr><th>${esc(T("risk.col.date"))}</th><th>${esc(T("risk.col.type"))}</th><th>${esc(T("ov.col.title"))}</th></tr></thead><tbody>${topEvents}</tbody></table></div>
+        <div class="card"><div class="card-head"><div><h3>${esc(T("ov.relations"))}</h3>
+          <div class="sub">${esc(T("ov.relations.sub"))}</div></div></div>
+          <div class="sub" style="margin:6px 0 2px">${esc(T("tab.ownership"))}</div>${holders}
+          <div class="sub" style="margin:10px 0 2px">${esc(T("tab.people"))}</div>${people}
+          ${grpN ? `<div class="sub" style="margin:10px 0 2px">${esc(T("tab.group"))}</div>
+            <div class="sub">${esc(T("ov.group.note", { n: grpN }))}</div>` : ""}
+        </div>
+      </div>`;
   }
 
   function profilePane(reg, ext) {
@@ -484,6 +584,24 @@ function ipPane(ip) {
     trade.id = "tab-trade";
     while (view.children.length > 1) trade.appendChild(view.children[1]);
 
+    const ovPane = document.createElement("section");
+    ovPane.className = "tab-pane";
+    ovPane.id = "tab-overview";
+    ovPane.innerHTML = overviewPane(e, rel, ev, grp, shs, off, ip, lic, ext, uid);
+    if (window.Charts) {
+      const m = ((rel && rel.monthly) || []).map((x) => ({
+        month: x.month || x.period || "",
+        export: x.export != null ? x.export : (x.export_usd || 0),
+        import: x.import != null ? x.import : (x.import_usd || 0),
+      }));
+      const fh = ovPane.querySelector("#ov-flow");
+      if (fh && m.length) Charts.flow(fh, m, { height: 170, legendExport: T("common.export"), legendImport: T("common.import") });
+      const bh = ovPane.querySelector("#ov-bars");
+      const cov2 = (rel && rel.coverage) || {};
+      const ch2 = Number(cov2.export_usd || 0) >= Number(cov2.import_usd || 0) ? (rel.chapters || []) : (rel.sourcing_chapters || []);
+      if (bh && ch2.length) Charts.bars(bh, ch2.slice(0, 6).map((x) => ({ label: plabel(x), value: x.usd })), { count: false });
+    }
+
     const regPane = document.createElement("section");
     regPane.className = "tab-pane";
     regPane.id = "tab-profile";
@@ -532,28 +650,30 @@ function ipPane(ip) {
     const tabs = document.createElement("div");
     tabs.className = "etabs";
     const TABS = [
+      ["overview", T("tab.overview"), null],
       ["profile", T("tab.profile"), null],
       ["ownership", T("tab.ownership"), (shs ? shs.total : 0) || null],
       ["people", T("tab.people"), off ? off.total : null],
       ["group", T("tab.group"), grp && grp.group ? grp.group.member_count : null],
+      ["graph", T("tab.graph"), null],
       ["legal", T("tab.legal"), ev.total || null],
       ["ip", T("tab.ip"), ip ? ip.total : null],
       ["licences", T("tab.licences"), lic ? lic.total : null],
       ["trade", T("tab.trade"), null],
     ];
-    const cur = (location.hash.split("/")[3] || "profile").toLowerCase();
+    const cur = (location.hash.split("/")[3] || "overview").toLowerCase();
     tabs.innerHTML = TABS.map(([id, label, n]) =>
       `<button class="etab${id === cur ? " on" : ""}" data-tab="${id}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ""}</button>`).join("");
 
-    const PANES = { profile: regPane, ownership: ownPane, people: pplPane, group: grpPane,
-                    legal: riskSection, ip: ipPaneEl, licences: licPane, trade: trade };
+    const PANES = { overview: ovPane, profile: regPane, ownership: ownPane, people: pplPane, group: grpPane,
+                    graph: graphSection, legal: riskSection, ip: ipPaneEl, licences: licPane, trade: trade };
     tabs.addEventListener("click", (evt) => {
       const b = evt.target.closest(".etab");
       if (!b) return;
       applyTab(b.dataset.tab, true);
     });
     function applyTab(id, push) {
-      id = PANES[id] ? id : "profile";
+      id = PANES[id] ? id : "overview";
       tabs.querySelectorAll(".etab").forEach((x) => x.classList.toggle("on", x.dataset.tab === id));
       view.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("on"));
       PANES[id].classList.add("on");
@@ -564,6 +684,7 @@ function ipPane(ip) {
     }
 
     view.appendChild(tabs);
+    view.appendChild(ovPane);
     view.appendChild(regPane);
     view.appendChild(ownPane);
     view.appendChild(pplPane);
@@ -583,8 +704,6 @@ function ipPane(ip) {
         graphSection.innerHTML = graphPane(g2, e);
       } catch (err) { /* keep current graph on failure */ }
     });
-    view.appendChild(trade);
-    ind.classList.add("on");
     trade.classList.remove("on");
 
     // row → drawer

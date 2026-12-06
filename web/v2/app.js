@@ -1483,7 +1483,6 @@ function usd(v) { return v == null ? "—" : "$" + Math.round(v).toLocaleString(
     sub = sub || "overview";
     const head = `<div class="page-head"><div><h1>${esc(T("trade.title"))}</h1><p>${esc(T("trade.sub"))}</p></div></div>`;
     const tabs = ["overview", "records", "products", "partners", "buyers", "markets", "trends"];
-    const nav = `<div class="subtabs">${tabs.map((t) => `<a class="subtab${t === sub ? " on" : ""}" href="#/trade/${t}">${esc(T("trade." + t))}</a>`).join("")}</div>`;
     view.innerHTML = head + nav + `<div id="trade-body"><div class="empty">${esc(T("common.loading"))}</div></div>`;
     const body = $("#trade-body");
 
@@ -1549,8 +1548,7 @@ function usd(v) { return v == null ? "—" : "$" + Math.round(v).toLocaleString(
     sub = sub || "overview";
     const tabs = ["overview", "legal", "regulatory", "business", "relation"];
     const head = `<div class="page-head"><div><h1>${esc(T("risk.title"))}</h1><p>${esc(T("risk.sub"))}</p></div></div>`;
-    const nav = `<div class="subtabs">${tabs.map((t) => `<a class="subtab${t === sub ? " on" : ""}" href="#/risk/${t}">${esc(T("risk." + t))}</a>`).join("")}</div>`;
-    view.innerHTML = head + nav + `<div id="risk-body"><div class="empty">${esc(T("common.loading"))}</div></div>`;
+    view.innerHTML = head + `<div id="risk-body"><div class="empty">${esc(T("common.loading"))}</div></div>`;
     const body = $("#risk-body");
 
     if (sub === "overview") {
@@ -1603,8 +1601,7 @@ function usd(v) { return v == null ? "—" : "$" + Math.round(v).toLocaleString(
     if (sub === "watchlist") return renderWatchlist(view);
     const tabs = ["watchlist", "updates", "alerts", "changes"];
     const head = `<div class="page-head"><div><h1>${esc(T("monitor.title"))}</h1><p>${esc(T("monitor.sub"))}</p></div></div>`;
-    const nav = `<div class="subtabs">${tabs.map((t) => `<a class="subtab${t === sub ? " on" : ""}" href="#/monitor/${t}">${esc(T("monitor." + t))}</a>`).join("")}</div>`;
-    view.innerHTML = head + nav + `<div id="mon-body"><div class="empty">${esc(T("common.loading"))}</div></div>`;
+    view.innerHTML = head + `<div id="mon-body"><div class="empty">${esc(T("common.loading"))}</div></div>`;
     const body = $("#mon-body");
     const list = wlLoad();
     if (!list.length) { body.innerHTML = `<div class="card"><div class="empty">${esc(T("wl.empty"))}</div></div>`; return; }
