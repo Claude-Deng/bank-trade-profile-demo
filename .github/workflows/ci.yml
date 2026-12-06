@@ -1,4 +1,5 @@
 name: gti-ci
+
 on:
   push:
     branches: [main]
@@ -7,6 +8,12 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      PYTHONIOENCODING: utf-8
+      CI_DB: ${{ runner.temp }}/ci-migrate.db
+      DEMO_DB: ${{ runner.temp }}/ci-demo.db
+      UVICORN_LOG: ${{ runner.temp }}/uvicorn.log
+      UVICORN_PID: ${{ runner.temp }}/uvicorn.pid
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,21 +25,106 @@ jobs:
           pip install -r requirements-dev.txt
       - name: versions
         run: python -c "import fastapi, starlette, httpx2, pytest; print('fastapi', fastapi.__version__, 'starlette', starlette.__version__, 'httpx2', httpx2.__version__)"
-      - name: migrate (fresh db, twice for idempotency)
+
+      # 1) migration idempotency on a throw-away database
+      - name: migrate (fresh ci.db, twice for idempotency)
         env:
-          GTI_DB: ${{ github.workspace }}/ci.db
+          GTI_DB: ${{ env.CI_DB }}
         run: |
+          rm -f "$CI_DB"
           python scripts/migrate.py
           python scripts/migrate.py
+          python - <<'PY'
+          import os, sqlite3
+          con = sqlite3.connect(os.environ["CI_DB"])
+          applied = con.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
+          tables = con.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table'").fetchone()[0]
+          print("ci.db migrations:", applied, "tables:", tables)
+          assert applied >= 30, applied
+          PY
+
+      # 2) copy the tracked demo database; the repository file is never modified
+      - name: prepare demo database (copy, read-only source)
+        run: |
+          test -s demo.db
+          cp demo.db "$DEMO_DB"
+          python - <<'PY'
+          import os, sqlite3
+          con = sqlite3.connect(os.environ["DEMO_DB"])
+          n = con.execute("SELECT COUNT(*) FROM entities").fetchone()[0]
+          t = con.execute("SELECT COUNT(*) FROM trade_records").fetchone()[0]
+          print("ci-demo.db entities:", n, "trade_records:", t)
+          assert n >= 1000 and t >= 10000
+          PY
+          git status --porcelain demo.db | tee /tmp/demo-status.txt
+          test ! -s /tmp/demo-status.txt
+
+      # 3) pytest against the copied database
       - name: pytest
         env:
-          GTI_DB: ${{ github.workspace }}/demo.db
+          GTI_DB: ${{ env.DEMO_DB }}
         run: pytest -q
+
+      # 4) start the API for the HTTP script suites
+      - name: start API
+        env:
+          GTI_DB: ${{ env.DEMO_DB }}
+          GTI_BASE: http://127.0.0.1:8000
+        run: |
+          python -m uvicorn app:app --host 127.0.0.1 --port 8000 --log-level warning \
+            > "$UVICORN_LOG" 2>&1 &
+          echo $! > "$UVICORN_PID"
+          for i in $(seq 1 60); do
+            if curl -fsS "http://127.0.0.1:8000/v1/meta" > /tmp/meta.json 2>/dev/null; then
+              echo "API healthy after ${i}s"
+              cat /tmp/meta.json
+              exit 0
+            fi
+            if ! kill -0 "$(cat "$UVICORN_PID")" 2>/dev/null; then
+              echo "uvicorn exited before becoming healthy"
+              cat "$UVICORN_LOG"
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "API did not become healthy within 60s"
+          cat "$UVICORN_LOG"
+          exit 1
+
+      # 5) HTTP script suites (the 7 legacy suites that talk to 127.0.0.1:8000)
       - name: script suites
         env:
-          GTI_DB: ${{ github.workspace }}/demo.db
+          GTI_DB: ${{ env.DEMO_DB }}
+          GTI_BASE: http://127.0.0.1:8000
         run: |
+          set -e
           for f in test_demo10 test_demo11 test_demo13 test_demo14 test_core_consistency test_identity_vi test_phase1_api; do
             echo "== $f =="
             python "tests/$f.py"
           done
+
+      # 6) always stop the API and keep the log for debugging
+      - name: stop API
+        if: always()
+        run: |
+          if [ -f "$UVICORN_PID" ]; then
+            PID="$(cat "$UVICORN_PID")"
+            if kill -0 "$PID" 2>/dev/null; then
+              kill "$PID" 2>/dev/null || true
+              for _ in $(seq 1 10); do
+                kill -0 "$PID" 2>/dev/null || break
+                sleep 1
+              done
+              kill -9 "$PID" 2>/dev/null || true
+            fi
+          fi
+          echo "--- uvicorn log ---"
+          cat "$UVICORN_LOG" 2>/dev/null || true
+
+      - name: upload API log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uvicorn-log
+          path: ${{ env.UVICORN_LOG }}
+          if-no-files-found: ignore
