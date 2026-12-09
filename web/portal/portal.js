@@ -193,10 +193,10 @@
     paintChrome("landing");
     view.innerHTML = head(T("客户登录"), T("使用注册邮箱与密码登录；未验证邮箱需要先完成验证。"), T("客户登录")) +
       '<div class="pcard" style="max-width:520px"><form class="pform" id="f">' +
-      '<div class="field"><label>工作邮箱</label><input id="email" type="email" autocomplete="username"></div>' +
-      '<div class="field"><label>密码</label><input id="password" type="password" autocomplete="current-password"></div>' +
-      '<button class="pbtn" style="width:100%">登录</button><div id="msg"></div>' +
-      '<p class="hint">还没有账户？<a href="#/register">注册客户账户</a> · <a href="#/">返回入口总览</a></p>' +
+      '<div class="field"><label>' + esc(T("工作邮箱")) + '</label><input id="email" type="email" autocomplete="username"></div>' +
+      '<div class="field"><label>' + esc(T("密码")) + '</label><input id="password" type="password" autocomplete="current-password"></div>' +
+      '<button class="pbtn" style="width:100%">' + esc(T("登录")) + '</button><div id="msg"></div>' +
+      '<p class="hint">' + esc(T("还没有账户？")) + '<a href="#/register">' + esc(T("注册客户账户")) + '</a> · <a href="#/">' + esc(T("返回入口总览")) + '</a></p>' +
       "</form></div>";
     var msg = view.querySelector("#msg");
     view.querySelector("#f").addEventListener("submit", function (ev) {
@@ -215,7 +215,7 @@
         location.hash = "#/customer";
       }).catch(function (e) {
         if (e.status === 403 && /验证/.test(e.message)) {
-          msg.innerHTML = '<div class="notice warn">邮箱尚未验证。请查收验证邮件，或 <a href="#" id="resend">重新发送验证邮件</a>。</div>';
+          msg.innerHTML = '<div class="notice warn">' + esc(T("邮箱尚未验证。请查收验证邮件，或")) + ' <a href="#" id="resend">' + esc(T("重新发送验证邮件")) + '</a>。</div>';
           var rs = msg.querySelector("#resend");
           if (rs) rs.addEventListener("click", function (ev2) {
             ev2.preventDefault();
@@ -228,7 +228,7 @@
         } else if (e.status === 423) {
           fail(msg, e);
         } else if (e.status === 401) {
-          msg.innerHTML = '<div class="notice err">邮箱或密码不正确。</div>';
+          msg.innerHTML = '<div class="notice err">' + esc(T("邮箱或密码不正确。")) + '</div>';
         } else {
           fail(msg, e);
         }
@@ -241,19 +241,19 @@
     view.innerHTML = head(T("注册客户账户"), T("账户写入独立客户数据库；提交后需完成邮箱验证。"), T("客户注册")) +
       '<div class="pcard" style="max-width:640px"><form class="pform" id="f" style="max-width:none">' +
       '<div class="form2">' +
-      '<div class="field"><label>联系人姓名 *</label><input id="contact_name" autocomplete="name"></div>' +
-      '<div class="field"><label>工作邮箱 *</label><input id="email" type="email" autocomplete="email"></div>' +
-      '<div class="field"><label>公司名称 *</label><input id="company_name" autocomplete="organization"></div>' +
-      '<div class="field"><label>联系电话（可选）</label><input id="phone" autocomplete="tel"></div>' +
-      '<div class="field"><label>国家或地区 *</label><input id="country" placeholder="' + esc(T("例如：中国 / 越南 / 马来西亚")) + '"></div>' +
+      '<div class="field"><label>' + esc(T("联系人姓名 *")) + '</label><input id="contact_name" autocomplete="name"></div>' +
+      '<div class="field"><label>' + esc(T("工作邮箱 *")) + '</label><input id="email" type="email" autocomplete="email"></div>' +
+      '<div class="field"><label>' + esc(T("公司名称 *")) + '</label><input id="company_name" autocomplete="organization"></div>' +
+      '<div class="field"><label>' + esc(T("联系电话（可选）")) + '</label><input id="phone" autocomplete="tel"></div>' +
+      '<div class="field"><label>' + esc(T("国家或地区 *")) + '</label><input id="country" placeholder="' + esc(T("例如：中国 / 越南 / 马来西亚")) + '"></div>' +
       "</div>" +
       '<div class="form2">' +
-      '<div class="field"><label>密码 *</label><input id="password" type="password" autocomplete="new-password">' +
-      '<p class="hint">至少 10 位，包含大写、小写、数字、符号中的至少三类。</p></div>' +
-      '<div class="field"><label>确认密码 *</label><input id="password_confirm" type="password" autocomplete="new-password"></div>' +
+      '<div class="field"><label>' + esc(T("密码 *")) + '</label><input id="password" type="password" autocomplete="new-password">' +
+      '<p class="hint">' + esc(T("至少 10 位，包含大写、小写、数字、符号中的至少三类。")) + '</p></div>' +
+      '<div class="field"><label>' + esc(T("确认密码 *")) + '</label><input id="password_confirm" type="password" autocomplete="new-password"></div>' +
       "</div>" +
-      '<button class="pbtn" style="width:100%">注册</button><div id="msg"></div>' +
-      '<p class="hint">已有账户？<a href="#/login">直接登录</a> · <a href="#/">返回入口总览</a></p>' +
+      '<button class="pbtn" style="width:100%">' + esc(T("注册")) + '</button><div id="msg"></div>' +
+      '<p class="hint">' + esc(T("已有账户？")) + '<a href="#/login">' + esc(T("直接登录")) + '</a> · <a href="#/">' + esc(T("返回入口总览")) + '</a></p>' +
       "</form></div>";
     var msg = view.querySelector("#msg");
     view.querySelector("#f").addEventListener("submit", function (ev) {
@@ -544,7 +544,7 @@
     }
     return '<div class="wcard"><h3>第二步：填写行业与市场范围</h3><div class="cap">选择国家/地区并填写行业；可补充细分行业与其他筛选条件。</div>' +
       '<div class="form2">' +
-      '<div class="field"><label>国家或地区 *</label><select id="country"><option value="">请选择</option></select></div>' +
+      '<div class="field"><label>' + esc(T("国家或地区 *")) + '</label><select id="country"><option value="">请选择</option></select></div>' +
       '<div class="field"><label>行业 *</label><input id="industry" list="indlist" placeholder="' + esc(T("例如：咖啡 / 电子 / 塑料")) + '"><datalist id="indlist"></datalist></div>' +
       '<div class="field"><label>细分行业（可选）</label><input id="sub_industry" placeholder="' + esc(T("例如：速溶咖啡")) + '"></div>' +
       '<div class="field"><label>其他筛选条件（可选）</label><input id="filters" placeholder="' + esc(T("例如：HS 0901、年进口额 > 100 万美元")) + '"></div>' +
@@ -816,20 +816,20 @@
     view.innerHTML = head(T("账户资料"), T("可修改联系人、公司、电话与国家/地区；邮箱不可在此修改。"), T("账户资料")) +
       '<div class="pcard" style="max-width:640px"><form class="pform" id="f" style="max-width:none">' +
       '<div class="form2">' +
-      '<div class="field"><label>工作邮箱</label><input id="email" disabled></div>' +
-      '<div class="field"><label>账户状态</label><input id="status" disabled></div>' +
-      '<div class="field"><label>联系人姓名 *</label><input id="contact_name"></div>' +
-      '<div class="field"><label>公司名称 *</label><input id="company_name"></div>' +
-      '<div class="field"><label>联系电话</label><input id="phone"></div>' +
-      '<div class="field"><label>国家或地区 *</label><input id="country"></div>' +
-      "</div><button class=\"pbtn\">保存资料</button><div id=\"msg\"></div></form></div>";
+      '<div class="field"><label>' + esc(T("工作邮箱")) + '</label><input id="email" disabled></div>' +
+      '<div class="field"><label>' + esc(T("账户状态")) + '</label><input id="status" disabled></div>' +
+      '<div class="field"><label>' + esc(T("联系人姓名 *")) + '</label><input id="contact_name"></div>' +
+      '<div class="field"><label>' + esc(T("公司名称 *")) + '</label><input id="company_name"></div>' +
+      '<div class="field"><label>' + esc(T("联系电话")) + '</label><input id="phone"></div>' +
+      '<div class="field"><label>' + esc(T("国家或地区 *")) + '</label><input id="country"></div>' +
+      "</div><button class=\"pbtn\">" + esc(T("保存资料")) + "</button><div id=\"msg\"></div></form></div>";
     var f = view.querySelector("#f");
     var msg = view.querySelector("#msg");
     api("/me").then(function (d) {
       var c = d.customer;
       STATE.customer = c;
       f.querySelector("#email").value = c.email;
-      f.querySelector("#status").value = c.status + (c.email_verified ? " · 已验证" : " · 未验证");
+      f.querySelector("#status").value = c.status + (c.email_verified ? " · " + T("已验证") : " · " + T("未验证"));
       ["contact_name", "company_name", "phone", "country"].forEach(function (k) { f.querySelector("#" + k).value = c[k] || ""; });
     }).catch(function (e) { fail(msg, e); });
     f.addEventListener("submit", function (ev) {
@@ -845,7 +845,7 @@
         }
       }).then(function (d) {
         STATE.customer = d.customer;
-        msg.innerHTML = '<div class="notice ok">资料已保存。</div>';
+        msg.innerHTML = '<div class="notice ok">' + esc(T("资料已保存。")) + '</div>';
       }).catch(function (e) { fail(msg, e); });
     });
   }
@@ -854,9 +854,9 @@
     paintChrome("landing");
     var names = { admin: T("内部管理入口"), data: T("数据处理入口"), sys: T("系统管理") };
     view.innerHTML = head(names[kind], T("该入口属于后续阶段，本阶段只实现客户侧真实账户与需求。"), names[kind]) +
-      '<div class="pcard" style="max-width:680px"><div class="notice warn">第二阶段范围：客户账户、邮箱验证、需求提交、附件与客户隔离。' +
+      '<div class="pcard" style="max-width:680px"><div class="notice warn">' + esc(T("第二阶段范围：客户账户、邮箱验证、需求提交、附件与客户隔离。")) + '' +
       T("内部员工、数据人员与系统管理将在后续阶段开放。</div>") +
-      '<p class="hint"><a href="#/">返回入口总览</a></p></div>';
+      '<p class="hint"><a href="#/">' + esc(T("返回入口总览")) + '</a></p></div>';
   }
 
   /* ---------------- boot ---------------- */

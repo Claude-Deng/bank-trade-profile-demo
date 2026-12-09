@@ -6,6 +6,96 @@
  */
 (function () {
   var DICT = {
+    "账户状态": {
+      en: "Account status",
+      vi: "Trạng thái tài khoản"
+    },
+    "联系电话": {
+      en: "Phone",
+      vi: "Điện thoại"
+    },
+    "保存资料": {
+      en: "Save changes",
+      vi: "Lưu thay đổi"
+    },
+    "资料已保存。": {
+      en: "Changes saved.",
+      vi: "Đã lưu thay đổi."
+    },
+    "已验证": {
+      en: "Verified",
+      vi: "Đã xác minh"
+    },
+    "未验证": {
+      en: "Unverified",
+      vi: "Chưa xác minh"
+    },
+    "第二阶段范围：客户账户、邮箱验证、需求提交、附件与客户隔离。": {
+      en: "Phase 2 scope: customer accounts, email verification, request submission, attachments and customer isolation.",
+      vi: "Phạm vi giai đoạn 2: tài khoản khách hàng, xác minh email, gửi yêu cầu, tệp đính kèm và cách ly khách hàng."
+    },
+
+    "邮箱尚未验证。请查收验证邮件，或": {
+      en: "Email not verified. Check your inbox, or",
+      vi: "Email chưa xác minh. Kiểm tra hộp thư hoặc"
+    },
+    "返回入口总览": {
+      en: "Back to workspaces",
+      vi: "Về danh sách lối vào"
+    },
+    "联系人姓名 *": {
+      en: "Contact name *",
+      vi: "Tên người liên hệ *"
+    },
+    "工作邮箱 *": {
+      en: "Work email *",
+      vi: "Email công việc *"
+    },
+    "公司名称 *": {
+      en: "Company name *",
+      vi: "Tên công ty *"
+    },
+    "联系电话（可选）": {
+      en: "Phone (optional)",
+      vi: "Điện thoại (không bắt buộc)"
+    },
+    "国家或地区 *": {
+      en: "Country or region *",
+      vi: "Quốc gia hoặc khu vực *"
+    },
+    "密码 *": {
+      en: "Password *",
+      vi: "Mật khẩu *"
+    },
+    "至少 10 位，包含大写、小写、数字、符号中的至少三类。": {
+      en: "At least 10 characters with three of: upper case, lower case, digit, symbol.",
+      vi: "Ít nhất 10 ký tự, gồm 3 trong 4: chữ hoa, chữ thường, số, ký hiệu."
+    },
+    "确认密码 *": {
+      en: "Confirm password *",
+      vi: "Xác nhận mật khẩu *"
+    },
+    "注册": {
+      en: "Create account",
+      vi: "Đăng ký"
+    },
+    "已有账户？": {
+      en: "Already have an account? ",
+      vi: "Đã có tài khoản? "
+    },
+    "直接登录": {
+      en: "Sign in",
+      vi: "Đăng nhập"
+    },
+    "重新发送验证邮件": {
+      en: "resend the verification email",
+      vi: "gửi lại email xác minh"
+    },
+    "邮箱或密码不正确。": {
+      en: "Email or password is incorrect.",
+      vi: "Email hoặc mật khẩu không đúng."
+    },
+
     "示例：企业名单格式": {
       en: "Format: Company name | Registration no. (one per line, up to 200)",
       vi: "Định dạng: Tên công ty | Mã đăng ký (mỗi dòng một công ty, tối đa 200)"
