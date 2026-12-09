@@ -1,101 +1,72 @@
-"""Phase 1 customer-service portal: shell, demo identities, role guards.
+"""Phase 1 portal shell — legacy demo behaviour removed in phase 2.
 
-These tests do not touch demo.db; the portal's demo sessions are in-memory.
+Phase 1 shipped a demo-role login (fixed accounts, in-memory sessions). Phase 2
+replaced it with real customer accounts, so these tests now assert the removal
+and the surviving shell, not the demo credentials.
 """
+from __future__ import annotations
+
 import os
-import sys
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from gti import cs_db
 
-import app as appmod  # noqa: E402
+API = "/v1/portal"
 
 
 @pytest.fixture(scope="module")
-def client():
-    return TestClient(appmod.app)
-
-
-def login(client, role, account=None, password="demo1234"):
-    return client.post("/v1/portal/demo-login", json={
-        "role": role,
-        "account": account or (role + "@demo"),
-        "password": password,
+def client(tmp_path_factory):
+    base = tmp_path_factory.mktemp("portal-phase1")
+    keys = ["CS_DB_PATH", "CS_UPLOAD_DIR", "CS_SECRET_KEY", "CS_APP_ENV", "CS_DEV_AUTO_VERIFY"]
+    saved = {k: os.environ.get(k) for k in keys}
+    os.environ.update({
+        "CS_DB_PATH": str(base / "cs.db"),
+        "CS_UPLOAD_DIR": str(base / "uploads"),
+        "CS_SECRET_KEY": "phase1-test-secret",
+        "CS_APP_ENV": "development",
+        "CS_DEV_AUTO_VERIFY": "0",
     })
+    cs_db.reset_ready_cache()
+    from app import app as gei_app
+    with TestClient(gei_app) as c:
+        yield c
+    for k, v in saved.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+    cs_db.reset_ready_cache()
 
 
-def test_shell_is_served(client):
+def test_portal_shell_is_served(client):
     r = client.get("/portal/")
     assert r.status_code == 200
-    body = r.text
-    assert "GEI 客户服务" in body
-    assert "portal.js" in body
-    # the intelligence app is untouched
-    assert client.get("/v2/").status_code == 200
+    assert "GEI" in r.text
 
 
-@pytest.mark.parametrize("role,label", [
-    ("customer", "示例客户"),
-    ("admin", "客户经理"),
-    ("data", "数据专员"),
-])
-def test_demo_login_roles(client, role, label):
-    r = login(client, role)
-    assert r.status_code == 200, r.text
-    js = r.json()
-    assert js["session"]["role"] == role
-    assert js["session"]["name"] == label
-    assert len(js["token"]) >= 16
-    # session lookup with the token works
-    s = client.get("/v1/portal/session", headers={"Authorization": "Bearer " + js["token"]})
-    assert s.status_code == 200
-    assert s.json()["role"] == role
+def test_demo_login_endpoint_is_gone(client):
+    for path in ("/demo-login", "/login/demo", "/demo/session"):
+        assert client.post(API + path, json={}).status_code in (404, 405)
 
 
-def test_demo_login_rejects_bad_password_and_role(client):
-    assert login(client, "customer", password="wrong").status_code == 401
-    assert client.post("/v1/portal/demo-login", json={
-        "role": "root", "account": "root@demo", "password": "demo1234"}).status_code == 400
+def test_account_session_requires_cookie(client):
+    client.cookies.clear()
+    r = client.get(API + "/session")
+    assert r.status_code == 401
 
 
-def test_session_requires_token_and_logout_invalidates(client):
-    assert client.get("/v1/portal/session").status_code == 401
-    tok = login(client, "admin").json()["token"]
-    h = {"Authorization": "Bearer " + tok}
-    assert client.post("/v1/portal/logout", headers=h).status_code == 200
-    assert client.get("/v1/portal/session", headers=h).status_code == 401
+def test_registration_requires_a_valid_email(client):
+    r = client.post(API + "/register", json={
+        "contact_name": "A", "email": "not-an-email", "company_name": "A",
+        "phone": "", "country": "中国",
+        "password": "Str0ng-pass!", "password_confirm": "Str0ng-pass!",
+    })
+    assert r.status_code == 422
 
 
-def test_role_guards(client):
-    admin = login(client, "admin").json()["token"]
-    customer = login(client, "customer").json()["token"]
-    data = login(client, "data").json()["token"]
-
-    assert client.get("/v1/portal/customer/requests").status_code == 401
-    assert client.get("/v1/portal/customer/requests",
-                      headers={"Authorization": "Bearer " + admin}).status_code == 403
-    assert client.get("/v1/portal/customer/requests",
-                      headers={"Authorization": "Bearer " + customer}).status_code == 200
-
-    assert client.get("/v1/portal/admin/summary",
-                      headers={"Authorization": "Bearer " + customer}).status_code == 403
-    assert client.get("/v1/portal/admin/summary",
-                      headers={"Authorization": "Bearer " + admin}).status_code == 200
-
-    assert client.get("/v1/portal/data/summary",
-                      headers={"Authorization": "Bearer " + data}).status_code == 200
-    assert client.get("/v1/portal/data/summary",
-                      headers={"Authorization": "Bearer " + admin}).status_code == 403
-
-
-def test_demo_registration_is_isolated_and_duplicate_safe(client):
-    payload = {"name": "测试客户", "email": "phase1-test@example.com", "company": "Phase One Co."}
-    r = client.post("/v1/portal/demo-register", json=payload)
-    assert r.status_code == 200, r.text
-    js = r.json()
-    assert js["session"]["role"] == "customer"
-    assert js["session"]["org"] == "Phase One Co."
-    again = client.post("/v1/portal/demo-register", json=payload)
-    assert again.status_code == 409
+def test_no_fixed_demo_password(client):
+    r = client.post(API + "/login", json={"email": "demo@example.com", "password": "demo123"})
+    assert r.status_code == 401

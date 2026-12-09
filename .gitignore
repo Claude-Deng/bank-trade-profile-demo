@@ -6,3 +6,6 @@ venv/
 tools/out/
 .DS_Store
 backups/
+var/
+var/customer_service.db
+var/customer_uploads/

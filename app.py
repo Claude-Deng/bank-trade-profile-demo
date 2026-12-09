@@ -77,6 +77,23 @@ app.include_router(trade_router)
 app.include_router(portal_router)
 
 
+@app.on_event("startup")
+def _customer_service_startup():
+    """Create the customer-service database if missing; never touches demo.db."""
+    from gti import cs_config, cs_db
+
+    cs_config.ensure_dirs()
+    cs_db.ensure_schema()
+    s = cs_config.settings()
+    if s["production"] and not cs_config.smtp_configured(s):
+        import logging
+
+        logging.getLogger("gei.portal").warning(
+            "SMTP is not configured: email verification cannot be delivered in production."
+        )
+
+
+
 def db():
     con = sqlite3.connect(DB)
     con.row_factory = sqlite3.Row
