@@ -35,6 +35,26 @@
       en: "Upload again",
       vi: "Tải lên lại"
     },
+    "浏览器无法保存或读取附件状态，当前无法确认附件是否全部上传。": {
+      en: "This browser cannot save or read the attachment state, so completion cannot be confirmed.",
+      vi: "Trình duyệt không lưu hoặc đọc được trạng thái tệp, nên chưa thể xác nhận đã tải lên đầy đủ."
+    },
+    "请以服务端文件列表为准核对；需要补传时请重新选择文件。": {
+      en: "Verify against the server file list; reselect files if anything still needs uploading.",
+      vi: "Hãy đối chiếu danh sách tệp trên máy chủ; chọn lại tệp nếu còn thiếu."
+    },
+    "以下附件尚未确认上传成功：": {
+      en: "These attachments are not confirmed as uploaded:",
+      vi: "Các tệp sau chưa được xác nhận tải lên:"
+    },
+    "无法确认（缺少内容指纹）": {
+      en: "cannot be confirmed (no content fingerprint)",
+      vi: "không thể xác nhận (thiếu dấu vân tay nội dung)"
+    },
+    "这些文件仍需补传。刷新后原始文件无法恢复，请重新选择它们；已成功的附件不会重复。": {
+      en: "These files still need uploading. After a refresh the original selection cannot be restored, so reselect them; successful attachments are not duplicated.",
+      vi: "Các tệp này vẫn cần tải lên. Sau khi tải lại trang không thể khôi phục lựa chọn ban đầu, hãy chọn lại; tệp đã thành công không bị nhân đôi."
+    },
 
     "账户状态": {
       en: "Account status",

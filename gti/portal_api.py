@@ -550,7 +550,7 @@ def _request_detail(con, row) -> Dict[str, Any]:
         (row["id"],),
     ).fetchall()
     files = con.execute(
-        "SELECT id, original_name, size_bytes, content_type, created_at FROM cs_files"
+        "SELECT id, original_name, size_bytes, content_type, sha256, created_at FROM cs_files"
         " WHERE request_id = ? AND customer_id = ? ORDER BY id", (row["id"], row["customer_id"]),
     ).fetchall()
     events = con.execute(

@@ -81,3 +81,19 @@ never claims completion while anything is missing. Identical bytes are
 de-duplicated server-side, so retrying cannot create duplicate file rows.
 Tests: `tests/js/upload_state.test.cjs` (Node, 8 cases) is executed by
 `tests/test_upload_state_js.py`; the customer-service suite stays at 33.
+
+
+## Content-addressed attachment state (2026-12-09, final)
+
+File identity moved from `name+size` to SHA-256. The detail API now returns each
+file's `sha256`; the browser stores only hashes of files that are not yet accepted.
+Both the wizard and the detail-page button call one `uploadFiles()` path, which
+hashes first, persists the pending list before the first request, uploads one file
+per request, and settles each file independently. Storage failures/corruption are
+surfaced as “cannot confirm” and can never render “all uploaded”.
+
+Tests: `tests/js/upload_state.test.cjs` now has 13 cases (same-name/different
+bytes, identical bytes, partial failure, retry, refresh, quota failure, corrupt
+JSON, legacy entries without hash, foreign server hash, sequential single-file
+posts, duplicate-click, storage-failure completion guard). Run via
+`tests/test_upload_state_js.py`; full suite 422 passed.
