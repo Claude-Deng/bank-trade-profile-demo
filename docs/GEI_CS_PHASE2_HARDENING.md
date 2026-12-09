@@ -59,3 +59,13 @@ Development convenience (`CS_DEV_AUTO_VERIFY=1`) is ignored in production.
 - Admin and Data Operations workspaces are intentionally placeholders in this phase.
 - Attachment scanning is type/size only; no antivirus.
 - Rate limits are per process, not shared across instances.
+
+
+## Pre-deployment fixes (2026-12-09)
+
+| Area | Change |
+| --- | --- |
+| SMTP modes | `CS_SMTP_MODE=starttls|ssl|none` is authoritative. Legacy `CS_SMTP_TLS=starttls` now maps to STARTTLS instead of being parsed as a false boolean; `CS_SMTP_SSL=true` maps to implicit TLS; conflicting legacy flags or invalid values raise instead of falling back to plaintext. Production `none` is rejected. |
+| Attachment recovery | The request is created once and its number is shown immediately. Upload failures are reported per file on the detail page; retry uploads only the missing files. The server de-duplicates identical bytes per request (SHA-256) and still enforces ownership, type, size and private storage. |
+| Logout CSRF | `POST /v1/portal/logout` requires `X-CSRF-Token`; missing/invalid returns 403 and leaves the session intact. |
+| Tests | `tests/test_cs_smtp_config.py` (10), `tests/test_cs_mail_transport.py` (4), customer-service suite grew to 33 incl. logout CSRF, failed-upload retry, partial success, de-duplication and cross-customer rejection. |

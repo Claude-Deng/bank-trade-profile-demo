@@ -6,6 +6,31 @@
  */
 (function () {
   var DICT = {
+    "需求已创建，编号": {
+      en: "Request created. Number:",
+      vi: "Đã tạo yêu cầu. Mã:"
+    },
+    "附件正在上传，失败不会影响需求本身。": {
+      en: "Attachments are uploading; a failure does not affect the request itself.",
+      vi: "Tệp đang được tải lên; lỗi tải tệp không ảnh hưởng đến yêu cầu."
+    },
+    "全部附件已上传。": {
+      en: "All attachments uploaded.",
+      vi: "Đã tải lên tất cả tệp."
+    },
+    "以下附件上传失败：": {
+      en: "These attachments failed to upload:",
+      vi: "Các tệp sau tải lên thất bại:"
+    },
+    "需求已创建成功，请在此页重新上传缺失附件；已成功的附件不会重复。": {
+      en: "The request was created. Re-upload the missing attachments here; files that already succeeded are not duplicated.",
+      vi: "Yêu cầu đã được tạo. Hãy tải lại các tệp còn thiếu tại đây; tệp đã thành công sẽ không bị nhân đôi."
+    },
+    "重新上传": {
+      en: "Upload again",
+      vi: "Tải lên lại"
+    },
+
     "账户状态": {
       en: "Account status",
       vi: "Trạng thái tài khoản"

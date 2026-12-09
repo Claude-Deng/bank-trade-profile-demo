@@ -410,7 +410,7 @@
         "<h3 style=\"margin-top:18px\">查询范围</h3>" + scopeHtml(r, d.companies) +
         "<h3 style=\"margin-top:18px\">数据维度</h3>" + dimHtml(d.dimensions) +
         "<h3 style=\"margin-top:18px\">附件</h3>" +
-        '<div id="files"></div>' +
+        '<div id="upload-state"></div><div id="files"></div>' +
         '<div class="actions" style="margin-top:10px"><input type="file" id="fup" multiple style="font-size:12px">' +
         '<button class="pbtn" id="upbtn" style="padding:7px 12px">上传附件</button></div><div id="fmsg"></div>' +
         "<h3 style=\"margin-top:20px\">补充说明</h3>" +
@@ -421,6 +421,7 @@
           return "<li><div class=\"n\">" + esc(eventText(e)) + '</div><div class="t">' + esc(fmt(e.created_at)) + "</div></li>";
         }).join("") + "</ul>";
       renderFiles(d.files);
+      renderUploadState(no);
       host.querySelector("#upbtn").addEventListener("click", function () {
         var input = host.querySelector("#fup");
         if (!input.files.length) return;
@@ -781,6 +782,10 @@
 
   function submitWizard(btn, msgEl) {
     btn.disabled = true;
+    if (W && W.createdNo) {
+      location.hash = "#/customer/requests/" + W.createdNo;
+      return;
+    }
     var payload = {
       type: W.type,
       title: W.meta.title,
@@ -790,23 +795,75 @@
       scope: W.type === "enterprise" ? { companies: W.companies } : W.scope,
       dimensions: W.dims
     };
+    var files = W.files.slice();
     api("/requests", { method: "POST", body: payload }).then(function (res) {
       var no = res.request_no;
+      W.createdNo = no;
+      STATE.lastCreated = no;
+      if (msgEl) {
+        msgEl.innerHTML = '<div class="notice ok">' + esc(T("需求已创建，编号")) + ' <b>' + esc(no) +
+          '</b>。 ' + esc(T("附件正在上传，失败不会影响需求本身。")) + '</div>';
+      }
+      var failed = [];
+      var okCount = 0;
       var chain = Promise.resolve();
-      W.files.forEach(function (f) {
+      files.forEach(function (f) {
         chain = chain.then(function () {
           var fm = new FormData();
           fm.append("file", f);
-          return api("/requests/" + encodeURIComponent(no) + "/files", { method: "POST", form: fm });
+          return api("/requests/" + encodeURIComponent(no) + "/files", { method: "POST", form: fm })
+            .then(function () { okCount += 1; })
+            .catch(function (e) { failed.push({ name: f.name, error: (e && e.message) || "上传失败", file: f }); });
         });
       });
-      return chain.then(function () { return no; });
-    }).then(function (no) {
-      W = null;
-      location.hash = "#/customer/requests/" + no;
+      return chain.then(function () {
+        STATE.uploadState = STATE.uploadState || {};
+        STATE.uploadState[no] = { ok: okCount, failed: failed };
+        W = null;
+        location.hash = "#/customer/requests/" + no;
+      });
     }).catch(function (e) {
       btn.disabled = false;
+      if (W) W.createdNo = "";
       fail(msgEl, e);
+    });
+  }
+
+  function renderUploadState(no) {
+    var host = document.getElementById("upload-state");
+    if (!host) return;
+    var st = STATE.uploadState && STATE.uploadState[no];
+    if (!st) { host.innerHTML = ""; return; }
+    if (!st.failed.length) {
+      host.innerHTML = '<div class="notice ok">' + esc(T("全部附件已上传。")) + " (" + st.ok + ")</div>";
+      return;
+    }
+    host.innerHTML = '<div class="notice warn"><b>' + esc(T("以下附件上传失败：")) + "</b><ul>" +
+      st.failed.map(function (x) { return "<li>" + esc(x.name) + " — " + esc(x.error) + "</li>"; }).join("") +
+      "</ul>" + esc(T("需求已创建成功，请在此页重新上传缺失附件；已成功的附件不会重复。")) +
+      '<div style="margin-top:8px"><input type="file" id="retry-files" multiple> ' +
+      '<button class="pbtn" id="retry-btn">' + esc(T("重新上传")) + "</button></div></div>";
+    var btn = host.querySelector("#retry-btn");
+    var input = host.querySelector("#retry-files");
+    btn.addEventListener("click", function () {
+      if (!input.files.length) return;
+      btn.disabled = true;
+      var remain = st.failed.slice();
+      var chain = Promise.resolve();
+      Array.prototype.forEach.call(input.files, function (f) {
+        chain = chain.then(function () {
+          var fm = new FormData();
+          fm.append("file", f);
+          return api("/requests/" + encodeURIComponent(no) + "/files", { method: "POST", form: fm })
+            .then(function () { st.ok += 1; })
+            .catch(function (e) { st.failed.push({ name: f.name, error: (e && e.message) || "上传失败" }); });
+        });
+      });
+      chain.then(function () {
+        st.failed = [];
+        renderUploadState(no);
+        location.hash = "#/customer/requests/" + no;
+      });
     });
   }
 

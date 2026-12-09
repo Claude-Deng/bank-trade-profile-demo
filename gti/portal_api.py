@@ -417,6 +417,7 @@ def login(body: LoginIn, request: Request, response: Response):
 
 @router.post("/logout")
 def logout(request: Request, response: Response, ctx=Depends(auth_ctx)):
+    _csrf(request, ctx["session"])
     con = ctx["con"]
     cs_security.revoke_session(con, ctx["session"]["id"])
     cs_security.audit(con, "logout", "customer", ctx["customer"]["id"], "session",
@@ -689,6 +690,20 @@ def upload_request_file(request_no: str, request: Request, file: UploadFile = Fi
         raise HTTPException(status_code=413, detail=str(exc))
     except cs_files.UploadError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    duplicate = con.execute(
+        "SELECT * FROM cs_files WHERE request_id = ? AND customer_id = ? AND sha256 = ?",
+        (row["id"], cid, meta["sha256"]),
+    ).fetchone()
+    if duplicate:
+        cs_files.discard_file(meta)
+        return {
+            "id": duplicate["id"],
+            "original_name": duplicate["original_name"],
+            "size_bytes": duplicate["size_bytes"],
+            "content_type": duplicate["content_type"],
+            "sha256": duplicate["sha256"],
+            "duplicate": True,
+        }
     stamp = cs_db.now_iso()
     try:
         with con:

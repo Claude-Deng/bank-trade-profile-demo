@@ -12,7 +12,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from gti import cs_db
+from gti import cs_db, cs_files
 
 API = "/v1/portal"
 CS_KEYS = [
@@ -364,3 +364,100 @@ def test_production_refuses_registration_without_smtp(client, monkeypatch):
         "password": "Str0ng-pass!", "password_confirm": "Str0ng-pass!",
     })
     assert r.status_code == 503
+
+
+# ------------------------------------------------------- deployment hardening
+def test_logout_requires_csrf(client):
+    email, _ = _verified(client)
+    csrf = _login(client, email)
+    assert client.post(f"{API}/logout").status_code == 403
+    assert client.post(f"{API}/logout", headers={"X-CSRF-Token": "wrong"}).status_code == 403
+    assert client.get(f"{API}/me").status_code == 200
+    assert client.post(f"{API}/logout", headers={"X-CSRF-Token": csrf}).status_code == 200
+    assert client.get(f"{API}/me").status_code == 401
+
+
+def _count_requests(client):
+    return client.get(f"{API}/requests").json()["total"]
+
+
+def _upload(client, csrf, number, name="a.txt", data=b"attachment"):
+    return client.post(f"{API}/requests/{number}/files",
+                       files={"file": (name, data, "text/plain")},
+                       headers={"X-CSRF-Token": csrf})
+
+
+def test_request_is_not_duplicated_when_upload_fails(client, monkeypatch):
+    email, _ = _verified(client)
+    csrf = _login(client, email)
+    before = _count_requests(client)
+    real = cs_files.store_upload
+    calls = {"n": 0}
+
+    def flaky(file, customer_id):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise cs_files.UploadError("simulated upload failure")
+        return real(file, customer_id)
+
+    monkeypatch.setattr(cs_files, "store_upload", flaky)
+    r = _create_request(client, csrf)
+    assert r.status_code == 201
+    no = r.json()["request_no"]
+    assert _upload(client, csrf, no).status_code == 422
+    assert _count_requests(client) == before + 1
+
+    up = _upload(client, csrf, no)
+    assert up.status_code == 201
+    d = client.get(f"{API}/requests/{no}").json()
+    assert len(d["files"]) == 1
+    assert _count_requests(client) == before + 1
+
+
+def test_partial_upload_keeps_successful_file(client, monkeypatch):
+    email, _ = _verified(client)
+    csrf = _login(client, email)
+    no = _create_request(client, csrf).json()["request_no"]
+    real = cs_files.store_upload
+    calls = {"n": 0}
+
+    def fail_second(file, customer_id):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise cs_files.UploadError("simulated second attachment failure")
+        return real(file, customer_id)
+
+    monkeypatch.setattr(cs_files, "store_upload", fail_second)
+    assert _upload(client, csrf, no, "ok.txt", b"first").status_code == 201
+    assert _upload(client, csrf, no, "bad.txt", b"second").status_code == 422
+    d = client.get(f"{API}/requests/{no}").json()
+    assert [f["original_name"] for f in d["files"]] == ["ok.txt"]
+
+    assert _upload(client, csrf, no, "bad.txt", b"second").status_code == 201
+    d = client.get(f"{API}/requests/{no}").json()
+    assert len(d["files"]) == 2
+
+
+def test_reupload_same_bytes_is_deduplicated(client):
+    email, _ = _verified(client)
+    csrf = _login(client, email)
+    no = _create_request(client, csrf).json()["request_no"]
+    first = _upload(client, csrf, no, "same.txt", b"identical-bytes")
+    assert first.status_code == 201
+    again = _upload(client, csrf, no, "same-again.txt", b"identical-bytes")
+    assert again.status_code == 201
+    assert again.json().get("duplicate") is True
+    d = client.get(f"{API}/requests/{no}").json()
+    assert len(d["files"]) == 1
+
+
+def test_cross_customer_upload_is_rejected(client):
+    a_email, _ = _verified(client)
+    csrf_a = _login(client, a_email)
+    no = _create_request(client, csrf_a).json()["request_no"]
+    fid = _upload(client, csrf_a, no, "a.txt", b"owner a").json()["id"]
+
+    b_email, _ = _verified(client)
+    csrf_b = _login(client, b_email)
+    assert _upload(client, csrf_b, no, "steal.txt", b"x").status_code == 404
+    assert client.get(f"{API}/files/{fid}").status_code == 404

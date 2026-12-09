@@ -65,7 +65,11 @@
 
 ## 5. 邮件验证
 
-- `CS_SMTP_*` 配置后发送验证邮件（SSL/STARTTLS/明文三种模式）。
+- `CS_SMTP_*` 配置后发送验证邮件。传输方式以 `CS_SMTP_MODE` 为准：
+  `starttls`（587，先 EHLO 再 STARTTLS）、`ssl`（465，隐式 TLS）、`none`（仅开发）。
+  仅当 `CS_SMTP_MODE` 未设置时才读取旧变量：`CS_SMTP_TLS=starttls|true` 表示 STARTTLS，
+  `CS_SMTP_SSL=true` 表示隐式 TLS；两者同时设置会直接报错。
+  生产环境 `none` 或缺少主机/发件人时拒绝启动与注册，绝不静默降级为明文 SMTP。
 - 未配置时：开发环境明确提示“邮件服务尚未配置”，并提供带过期时间的开发验证链接；生产环境直接拒绝注册（503）。
 - 发送失败会落到 `verification=failed`，客户可在登录页重新发送；不会静默标记为成功。
 
@@ -97,3 +101,34 @@ python -m pytest tests/test_customer_service.py -q
 ## 8. 明确未做
 
 报价、支付、合同、自动采集/ETL、自动报告、完整内部工单系统、正式权限矩阵、Docker/Kubernetes。以上留待后续阶段。
+
+
+## 部署前修复（2026-12-09）
+
+### SMTP 配置优先级
+1. `CS_SMTP_MODE=starttls|ssl|none`（推荐，语义明确）。
+2. 未设置时回退旧变量：`CS_SMTP_TLS=starttls/true` → STARTTLS；`CS_SMTP_SSL=true` → SSL。
+3. 非法值、两个旧变量冲突、生产环境 `none` 均直接报错（503/启动失败），不会降级为明文。
+
+示例（587 + STARTTLS）：
+```
+CS_ENV=production
+CS_PUBLIC_BASE_URL=https://portal.example.com
+CS_COOKIE_SECURE=true
+CS_SMTP_MODE=starttls
+CS_SMTP_HOST=smtp.example.com
+CS_SMTP_PORT=587
+CS_SMTP_USER=noreply@example.com
+CS_SMTP_PASSWORD=********
+CS_SMTP_FROM=noreply@example.com
+```
+
+### 附件失败后的客户流程
+1. 需求创建成功后，页面立即显示服务端返回的需求编号，并进入需求详情页。
+2. 附件逐个上传；某个附件失败只标记该附件，需求本身仍为“已提交”。
+3. 详情页列出失败附件，可重新选择并上传；已成功的附件服务端按 SHA-256 去重，不会重复。
+4. 重新提交不会再次创建需求（前端保留已创建编号，后端需求不可重复创建）。
+5. 服务端始终校验归属、类型、大小与私有存储，前端状态不作为安全依据。
+
+### 退出登录
+`POST /v1/portal/logout` 现在要求 `X-CSRF-Token`；缺失或错误返回 403，只有正确令牌才撤销当前会话并清 Cookie。

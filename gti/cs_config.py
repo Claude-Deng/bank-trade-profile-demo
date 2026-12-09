@@ -56,6 +56,27 @@ def _secret_key() -> str:
     return _DEV_SECRET
 
 
+def _legacy_smtp_flag(name: str, mode: str) -> str:
+    """Read a legacy boolean-ish flag, but keep starttls/ssl semantics.
+
+    CS_SMTP_TLS=starttls must mean STARTTLS, not "truthy boolean that we do not
+    recognise" — the old code treated the string as false and silently fell
+    back to plaintext.
+    """
+    raw = _env(name).lower()
+    if raw in {"", "0", "false", "no", "off", "none"}:
+        return ""
+    if raw in {"starttls", "tls"}:
+        return "starttls"
+    if raw in {"ssl", "smtps", "implicit"}:
+        return "ssl"
+    if raw in _TRUE:
+        return mode
+    raise RuntimeError(
+        f"{name}={raw!r} is invalid; use true/false or CS_SMTP_MODE=starttls|ssl|none"
+    )
+
+
 def _smtp_mode() -> str:
     """Explicit transport mode: starttls | ssl | none.
 
@@ -70,10 +91,16 @@ def _smtp_mode() -> str:
                 f"CS_SMTP_MODE={raw!r} is invalid; expected one of starttls, ssl, none"
             )
         return raw
-    if _env_bool("CS_SMTP_SSL", False):
-        return "ssl"
-    if _env_bool("CS_SMTP_TLS", False):
-        return "starttls"
+    legacy_ssl = _legacy_smtp_flag("CS_SMTP_SSL", "ssl")
+    legacy_tls = _legacy_smtp_flag("CS_SMTP_TLS", "starttls")
+    if legacy_ssl and legacy_tls:
+        raise RuntimeError(
+            "CS_SMTP_SSL and CS_SMTP_TLS are both set; use CS_SMTP_MODE=ssl or starttls"
+        )
+    if legacy_ssl:
+        return legacy_ssl
+    if legacy_tls:
+        return legacy_tls
     return "none"
 
 
