@@ -25,9 +25,11 @@ def test_nav_has_seven_top_groups():
     src = js("app.js")
     block = src[src.index("const NAV = ["):src.index("];", src.index("const NAV = ["))]
     tops = re.findall(r'^\s{4}\{ id: "([a-z]+)", key: "nav\.([a-z]+)"', block, re.M)
-    ids = [t[0] for t in tops]
-    assert len(ids) == 7, ids
-    assert ids == ["overview", "enterprise", "network", "risk", "advisor", "monitor", "coverage"]
+    all_ids = [t[0] for t in tops]
+    ids = [i for i in all_ids if i != "portal"]
+    # 6.1 IA: seven intelligence groups; phase-1 customer service adds one external entrance.
+    assert ids == ["overview", "enterprise", "network", "risk", "advisor", "monitor", "coverage"], ids
+    assert "portal" in all_ids and 'href: "/portal/"' in block
     children = re.findall(r'children: \[(.*?)\]', block, re.S)
     joined = " ".join(children)
     for h in ["#/enterprises", "#/trade/overview", "#/risk/overview", "#/monitor/watchlist"]:

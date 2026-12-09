@@ -47,6 +47,7 @@
 
   const NAV = [
     { id: "overview", key: "nav.overview", hash: "#/", icon: "dashboard" },
+    { id: "portal", key: "nav.portal", href: "/portal/", icon: "portal" },
     { id: "enterprise", key: "nav.enterprise", icon: "company", children: [
       { id: "enterprises", key: "nav.enterprises", hash: "#/enterprises" },
       { id: "people", key: "nav.people", hash: "#/people" },
@@ -79,6 +80,7 @@
     { id: "coverage", key: "nav.coverage", hash: "#/coverage", icon: "coverage" },
   ];
   const ICONS = {
+    portal: '<path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z"/>',
     dashboard: '<path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/>',
     company: '<path d="M4 21V7l8-4 8 4v14h-6v-6H10v6H4zm4-10h2V9H8v2zm6 0h2V9h-2v2z"/>',
     network: '<path d="M12 3a3 3 0 1 1-2.6 4.5L6.8 9.2a3 3 0 1 1 0 5.6l2.6 1.7A3 3 0 1 1 12 18a3 3 0 0 1 2.6-1.5l2.6-1.7a3 3 0 1 1 0-5.6l-2.6-1.7A3 3 0 0 1 12 3z"/>',
@@ -145,7 +147,8 @@
           renderNav(active);
           return;
         }
-        if (n.hash) location.hash = n.hash;
+        if (n.href) location.href = n.href;
+        else if (n.hash) location.hash = n.hash;
       });
     });
   }

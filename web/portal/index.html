@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GEI 客户服务 · Customer Service Portal</title>
+<meta name="description" content="GEI customer service work entrances: customer portal, admin portal, data operations. Phase 1 framework.">
+<link rel="stylesheet" href="portal.css?v=1">
+</head>
+<body>
+<header class="ptop">
+  <a class="pbrand" href="#/">
+    <span class="pmark">GEI</span>
+    <span class="ptxt">
+      <b>GEI 客户服务</b>
+      <i>Customer Service Workspace</i>
+    </span>
+  </a>
+  <div class="pctx" id="pctx"></div>
+  <div class="pactions">
+    <a class="plink" href="/v2/">返回情报平台</a>
+    <span class="prole" id="prole" hidden></span>
+    <button class="pbtn ghost" id="plogout" hidden>退出</button>
+  </div>
+</header>
+
+<div class="pshell">
+  <aside class="prail" id="prail"></aside>
+  <main class="pmain" id="view"><div class="pcard"><div class="pskel"></div><div class="pskel short"></div></div></main>
+</div>
+
+<footer class="pfoot">
+  <span>GEI 客户服务 · 第一阶段框架 · 演示身份，非生产认证</span>
+  <span class="sp"></span>
+  <a href="#/sys">系统管理（预留）</a>
+</footer>
+
+<script src="portal.js?v=1"></script>
+</body>
+</html>

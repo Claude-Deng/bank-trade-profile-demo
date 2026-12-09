@@ -1,6 +1,7 @@
 /* GEI 6.1 — dictionary. English is the demo default. */
 window.I18N = {
   en: {
+    "nav.portal": "Customer Service",
     "ov3.title": "Global Intelligence Overview",
     "ov3.sub": "Discover companies, people, ownership structures and business relationships worldwide.",
     "ov3.hint": "Search by company name, registration number, person or group.",
@@ -978,6 +979,7 @@ window.I18N = {
     "app.platform": "A Global Enterprise Intelligence Platform.",
 },
   vi: {
+    "nav.portal": "Dịch vụ khách hàng",
     "ov3.title": "Tổng quan tình báo toàn cầu",
     "ov3.sub": "Khám phá doanh nghiệp, nhân sự, cấu trúc sở hữu và quan hệ kinh doanh trên toàn cầu.",
     "ov3.hint": "Tìm theo tên doanh nghiệp, mã đăng ký, cá nhân hoặc tập đoàn.",
@@ -1955,6 +1957,7 @@ window.I18N = {
     "app.platform": "Nền tảng tình báo doanh nghiệp toàn cầu.",
 },
   zh: {
+    "nav.portal": "客户服务",
     "ov3.title": "全球情报总览",
     "ov3.sub": "发现全球企业、关键人员、股权结构与商业关系。",
     "ov3.hint": "支持企业名称、注册编号、人员与集团名称查询。",
