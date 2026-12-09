@@ -69,3 +69,15 @@ Development convenience (`CS_DEV_AUTO_VERIFY=1`) is ignored in production.
 | Attachment recovery | The request is created once and its number is shown immediately. Upload failures are reported per file on the detail page; retry uploads only the missing files. The server de-duplicates identical bytes per request (SHA-256) and still enforces ownership, type, size and private storage. |
 | Logout CSRF | `POST /v1/portal/logout` requires `X-CSRF-Token`; missing/invalid returns 403 and leaves the session intact. |
 | Tests | `tests/test_cs_smtp_config.py` (10), `tests/test_cs_mail_transport.py` (4), customer-service suite grew to 33 incl. logout CSRF, failed-upload retry, partial success, de-duplication and cross-customer rejection. |
+
+
+## Attachment retry state (2026-12-09, follow-up)
+
+The retry view no longer clears the failure list when a retry partially fails.
+Pending entries live per request in `localStorage` (`gei_cs_pending:<no>`); server
+rows remain the only evidence of a successful upload. On refresh, successful files
+render from the API and pending names keep the “re-upload these” prompt — the UI
+never claims completion while anything is missing. Identical bytes are
+de-duplicated server-side, so retrying cannot create duplicate file rows.
+Tests: `tests/js/upload_state.test.cjs` (Node, 8 cases) is executed by
+`tests/test_upload_state_js.py`; the customer-service suite stays at 33.

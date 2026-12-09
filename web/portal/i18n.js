@@ -6,6 +6,11 @@
  */
 (function () {
   var DICT = {
+    "这些文件尚未上传成功。刷新后原始文件无法恢复，请重新选择它们；已成功的附件不会重复。": {
+      en: "These files have not been uploaded. After a refresh the original selection cannot be restored — please pick them again; files that already succeeded are not duplicated.",
+      vi: "Các tệp này chưa được tải lên. Sau khi làm mới, lựa chọn gốc không thể khôi phục — vui lòng chọn lại; tệp đã thành công sẽ không bị nhân đôi."
+    },
+
     "需求已创建，编号": {
       en: "Request created. Number:",
       vi: "Đã tạo yêu cầu. Mã:"

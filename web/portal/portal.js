@@ -421,7 +421,7 @@
           return "<li><div class=\"n\">" + esc(eventText(e)) + '</div><div class="t">' + esc(fmt(e.created_at)) + "</div></li>";
         }).join("") + "</ul>";
       renderFiles(d.files);
-      renderUploadState(no);
+      renderUploadState(no, d.files);
       host.querySelector("#upbtn").addEventListener("click", function () {
         var input = host.querySelector("#fup");
         if (!input.files.length) return;
@@ -780,6 +780,27 @@
     return true;
   }
 
+  var US = window.GEIUploadState;
+
+  function pendingKey(no) { return "gei_cs_pending:" + no; }
+
+  function loadPending(no) {
+    try {
+      var raw = localStorage.getItem(pendingKey(no));
+      var list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+
+  function savePending(no, list) {
+    try {
+      if (list && list.length) localStorage.setItem(pendingKey(no), JSON.stringify(list));
+      else localStorage.removeItem(pendingKey(no));
+    } catch (e) { /* storage disabled: keep in memory only */ }
+  }
+
+  function fileMeta(f) { return { name: String(f.name || ""), size: Number(f.size || 0) }; }
+
   function submitWizard(btn, msgEl) {
     btn.disabled = true;
     if (W && W.createdNo) {
@@ -800,25 +821,27 @@
       var no = res.request_no;
       W.createdNo = no;
       STATE.lastCreated = no;
+      var pending = [];
+      files.forEach(function (f) { pending = US.addPending(pending, fileMeta(f)); });
+      savePending(no, pending);
       if (msgEl) {
         msgEl.innerHTML = '<div class="notice ok">' + esc(T("需求已创建，编号")) + ' <b>' + esc(no) +
           '</b>。 ' + esc(T("附件正在上传，失败不会影响需求本身。")) + '</div>';
       }
-      var failed = [];
-      var okCount = 0;
       var chain = Promise.resolve();
       files.forEach(function (f) {
         chain = chain.then(function () {
           var fm = new FormData();
           fm.append("file", f);
           return api("/requests/" + encodeURIComponent(no) + "/files", { method: "POST", form: fm })
-            .then(function () { okCount += 1; })
-            .catch(function (e) { failed.push({ name: f.name, error: (e && e.message) || "上传失败", file: f }); });
+            .then(function () {
+              pending = US.removePending(loadPending(no), fileMeta(f));
+              savePending(no, pending);
+            })
+            .catch(function () { /* stays pending */ });
         });
       });
       return chain.then(function () {
-        STATE.uploadState = STATE.uploadState || {};
-        STATE.uploadState[no] = { ok: okCount, failed: failed };
         W = null;
         location.hash = "#/customer/requests/" + no;
       });
@@ -829,18 +852,54 @@
     });
   }
 
-  function renderUploadState(no) {
+  function uploadMissing(no, files, btn) {
+    if (!files.length) return Promise.resolve();
+    var pending = loadPending(no);
+    var chain = Promise.resolve();
+    Array.prototype.forEach.call(files, function (f) {
+      chain = chain.then(function () {
+        var key = US.keyOf(fileMeta(f));
+        STATE.inflight = STATE.inflight || {};
+        if (STATE.inflight[key]) return null;
+        STATE.inflight[key] = true;
+        var fm = new FormData();
+        fm.append("file", f);
+        return api("/requests/" + encodeURIComponent(no) + "/files", { method: "POST", form: fm })
+          .then(function () {
+            pending = US.removePending(loadPending(no), fileMeta(f));
+            savePending(no, pending);
+          })
+          .catch(function () {
+            pending = US.addPending(loadPending(no), fileMeta(f));
+            savePending(no, pending);
+          })
+          .then(function () { delete STATE.inflight[key]; });
+      });
+    });
+    return chain.then(function () { btn.disabled = false; });
+  }
+
+  function renderUploadState(no, files) {
     var host = document.getElementById("upload-state");
     if (!host) return;
-    var st = STATE.uploadState && STATE.uploadState[no];
-    if (!st) { host.innerHTML = ""; return; }
-    if (!st.failed.length) {
-      host.innerHTML = '<div class="notice ok">' + esc(T("全部附件已上传。")) + " (" + st.ok + ")</div>";
+    var pending = loadPending(no);
+    var merged = US.mergeWithServer(pending, files || []);
+    if (merged.uploaded.length) {
+      merged.uploaded.forEach(function (p) { pending = US.removePending(pending, p); });
+      savePending(no, pending);
+    }
+    var remaining = merged.remaining;
+    if (!remaining.length) {
+      host.innerHTML = (files && files.length)
+        ? '<div class="notice ok">' + esc(T("全部附件已上传。")) + " (" + files.length + ")</div>"
+        : "";
       return;
     }
     host.innerHTML = '<div class="notice warn"><b>' + esc(T("以下附件上传失败：")) + "</b><ul>" +
-      st.failed.map(function (x) { return "<li>" + esc(x.name) + " — " + esc(x.error) + "</li>"; }).join("") +
-      "</ul>" + esc(T("需求已创建成功，请在此页重新上传缺失附件；已成功的附件不会重复。")) +
+      remaining.map(function (x) {
+        return "<li>" + esc(x.name) + " (" + esc(String(x.size)) + " bytes)</li>";
+      }).join("") +
+      "</ul>" + esc(T("这些文件尚未上传成功。刷新后原始文件无法恢复，请重新选择它们；已成功的附件不会重复。")) +
       '<div style="margin-top:8px"><input type="file" id="retry-files" multiple> ' +
       '<button class="pbtn" id="retry-btn">' + esc(T("重新上传")) + "</button></div></div>";
     var btn = host.querySelector("#retry-btn");
@@ -848,21 +907,11 @@
     btn.addEventListener("click", function () {
       if (!input.files.length) return;
       btn.disabled = true;
-      var remain = st.failed.slice();
-      var chain = Promise.resolve();
-      Array.prototype.forEach.call(input.files, function (f) {
-        chain = chain.then(function () {
-          var fm = new FormData();
-          fm.append("file", f);
-          return api("/requests/" + encodeURIComponent(no) + "/files", { method: "POST", form: fm })
-            .then(function () { st.ok += 1; })
-            .catch(function (e) { st.failed.push({ name: f.name, error: (e && e.message) || "上传失败" }); });
+      uploadMissing(no, input.files, btn).then(function () {
+        api("/requests/" + encodeURIComponent(no)).then(function (d) {
+          renderFiles(d.files);
+          renderUploadState(no, d.files);
         });
-      });
-      chain.then(function () {
-        st.failed = [];
-        renderUploadState(no);
-        location.hash = "#/customer/requests/" + no;
       });
     });
   }
