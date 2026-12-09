@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+from fastapi import HTTPException
+
 import hashlib
 import hmac
 import re
@@ -35,7 +37,7 @@ def iso(dt: datetime) -> str:
     return dt.isoformat()
 
 
-def parse_iso(value: Optional[str]) -> Optional[datetime]:
+def parseiso(value: Optional[str]) -> Optional[datetime]:
     if not value:
         return None
     try:
@@ -117,7 +119,7 @@ def session_by_token(con, token: Optional[str]):
         return None
     if row["revoked_at"]:
         return None
-    exp = parse_iso(row["expires_at"])
+    exp = parseiso(row["expires_at"])
     if not exp or exp <= now():
         return None
     return row
@@ -182,3 +184,63 @@ def cookie_kwargs() -> Dict[str, Any]:
         "max_age": SESSION_COOKIE_MAX_AGE(s),
         "path": "/v1/portal",
     }
+
+# ---------------------------------------------------------------- rate limits
+def _rate_window(conn, scope: str, key: str, window_sec: int) -> int:
+    since = iso(now() - timedelta(seconds=window_sec))
+    row = conn.execute(
+        "SELECT COUNT(*) FROM cs_rate_events WHERE scope=? AND key=? AND created_at>=?",
+        (scope, key, since),
+    ).fetchone()
+    return int(row[0] if row else 0)
+
+
+def rate_limit(conn, scope: str, key: str, limit: int, window_sec: int) -> None:
+    """Record one attempt and raise 429 when the window is exhausted.
+
+    The check and the write happen in the caller's transaction, so a burst of
+    concurrent requests cannot all pass on the same count.
+    """
+    if _rate_window(conn, scope, key, window_sec) >= limit:
+        raise HTTPException(status_code=429, detail="操作过于频繁，请稍后再试")
+    conn.execute(
+        "INSERT INTO cs_rate_events (scope, key, created_at) VALUES (?,?,?)",
+        (scope, key, iso(now())),
+    )
+
+
+def rate_peek(conn, scope: str, key: str, limit: int, window_sec: int) -> bool:
+    return _rate_window(conn, scope, key, window_sec) >= limit
+
+
+def rate_clear(conn, scope: str, key: str) -> None:
+    conn.execute("DELETE FROM cs_rate_events WHERE scope=? AND key=?", (scope, key))
+
+
+def recent_token_issued(conn, customer_id: int, within_sec: int) -> bool:
+    since = iso(now() - timedelta(seconds=within_sec))
+    row = conn.execute(
+        "SELECT COUNT(*) FROM cs_email_tokens WHERE customer_id=? AND created_at>=?",
+        (customer_id, since),
+    ).fetchone()
+    return bool(row and row[0])
+
+
+def invalidate_unused_tokens(conn, customer_id: int) -> int:
+    cur = conn.execute(
+        "UPDATE cs_email_tokens SET used_at=? WHERE customer_id=? AND used_at IS NULL",
+        (iso(now()), customer_id),
+    )
+    return cur.rowcount or 0
+
+def recent_failures_by_ip(conn, ip: str, minutes: int = 15) -> int:
+    since = iso(now() - timedelta(minutes=minutes))
+    row = conn.execute(
+        "SELECT COUNT(*) FROM cs_login_attempts WHERE ip=? AND ok=0 AND created_at>=?",
+        (ip, since),
+    ).fetchone()
+    return int(row[0] if row else 0)
+
+
+
+parse_iso = parseiso

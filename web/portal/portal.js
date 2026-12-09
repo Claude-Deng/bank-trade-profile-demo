@@ -8,22 +8,28 @@
   var roleEl = document.getElementById("prole");
   var logoutBtn = document.getElementById("plogout");
 
+  var PT = window.PT || { t: function (x) { return x; }, pick: function (o) {
+    return typeof o === "string" ? o : (o && (o.zh || o.en)) || "";
+  }, apply: function () {} };
+  var T = function (x) { return PT.t(x); };
+  var PICK = function (o) { return PT.pick(o); };
+
   var STATE = { customer: null, csrf: null, config: null, catalog: null };
   var W = null; // request wizard state
 
   var STATUS = {
-    submitted: ["已提交", "Submitted"],
-    processing: ["处理中", "Processing"],
-    waiting_customer: ["等待客户补充", "Waiting for customer"],
-    completed: ["已完成", "Completed"],
-    closed: ["已关闭", "Closed"]
+    submitted: { zh: T("已提交"), en: "Submitted", vi: "Đã gửi" },
+    processing: { zh: T("处理中"), en: "Processing", vi: "Đang xử lý" },
+    waiting_customer: { zh: T("等待客户补充"), en: "Waiting for customer", vi: "Chờ khách bổ sung" },
+    completed: { zh: T("已完成"), en: "Completed", vi: "Hoàn thành" },
+    closed: { zh: T("已关闭"), en: "Closed", vi: "Đã đóng" }
   };
 
   var ROLES = {
-    customer: { cn: "客户", home: "#/customer" },
-    admin: { cn: "内部员工", home: "#/admin" },
-    data: { cn: "数据人员", home: "#/data" },
-    sys: { cn: "系统管理员", home: "#/sys" }
+    customer: { cn: T("客户"), home: "#/customer" },
+    admin: { cn: T("内部员工"), home: "#/admin" },
+    data: { cn: T("数据人员"), home: "#/data" },
+    sys: { cn: T("系统管理员"), home: "#/sys" }
   };
 
   function esc(v) {
@@ -50,7 +56,7 @@
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
   function pill(status) {
-    var m = STATUS[status] || [status, status];
+    var m = STATUS[status] || { zh: status, en: status, vi: status };
     return '<span class="pill ' + esc(status) + '">' + esc(m[0]) + "</span>";
   }
   function api(path, opts) {
@@ -84,12 +90,12 @@
 
   /* ---------------- chrome ---------------- */
   var NAVS = {
-    landing: [["#/", "入口总览"], ["#/sys", "系统管理（预留）"]],
+    landing: [["#/", T("入口总览")], ["#/sys", T("系统管理（预留）")]],
     customer: [
-      ["#/customer", "客户工作台"],
-      ["#/customer/requests", "我的需求"],
-      ["#/customer/requests/new", "创建需求"],
-      ["#/account", "账户资料"]
+      ["#/customer", T("客户工作台")],
+      ["#/customer/requests", T("我的需求")],
+      ["#/customer/requests/new", T("创建需求")],
+      ["#/account", T("账户资料")]
     ]
   };
 
@@ -104,25 +110,25 @@
     var items = NAVS[area] || NAVS.landing;
     var active = activeKey();
     rail.innerHTML =
-      '<div class="ghost">' + (area === "customer" ? "客户工作区" : "工作入口") + "</div>" +
+      '<div class="ghost">' + (area === "customer" ? T("客户工作区") : T("工作入口")) + "</div>" +
       '<nav class="pnav">' + items.map(function (it) {
         return '<a class="' + (active === it[0] ? "on" : "") + '" href="' + it[0] + '"><span class="dot"></span>' + esc(it[1]) + "</a>";
       }).join("") + "</nav>" +
       (area === "customer" ? "" :
         '<div class="ghost" style="margin-top:16px">角色入口</div><nav class="pnav">' +
-        [["customer", "客户"], ["admin", "内部员工"], ["data", "数据人员"]].map(function (r) {
-          return '<a href="#/' + r[0] + '/login"><span class="dot"></span>登录 · ' + esc(r[1]) + "</a>";
+        [["customer", T("客户")], ["admin", T("内部员工")], ["data", T("数据人员")]].map(function (r) {
+          return '<a href="#/' + r[0] + '/login"><span class="dot"></span>' + T("登录") + " · " + esc(r[1]) + "</a>";
         }).join("") + "</nav>");
 
     if (STATE.customer) {
       roleEl.hidden = false;
-      roleEl.textContent = "客户";
+      roleEl.textContent = T("客户");
       ctxEl.textContent = (STATE.customer.company_name || "") + " · " + (STATE.customer.contact_name || "");
       logoutBtn.hidden = false;
     } else {
       roleEl.hidden = true;
       logoutBtn.hidden = true;
-      ctxEl.textContent = "真实客户账户 · 数据与情报平台分离";
+      ctxEl.textContent = T("真实客户账户 · 数据与情报平台分离");
     }
   }
 
@@ -166,9 +172,9 @@
          : '<a class="pbtn" href="#/register">注册客户账户</a><a class="pbtn ghost" href="#/login">客户登录</a>') +
       "</div></div>" +
       '<div class="pgrid g3">' +
-      cardEnt("客户入口", "Customer Portal", "注册 / 登录 / 工作台 / 我的需求 / 创建需求", s ? "#/customer" : "#/login", "已开放") +
-      cardEnt("内部管理入口", "Admin Portal", "客户与需求管理；将在后续阶段开放", "#/admin", "后续阶段") +
-      cardEnt("数据处理入口", "Data Operations", "任务、原始资料与交付；将在后续阶段开放", "#/data", "后续阶段") +
+      cardEnt(T("客户入口"), "Customer Portal", T("注册 / 登录 / 工作台 / 我的需求 / 创建需求"), s ? "#/customer" : "#/login", T("已开放")) +
+      cardEnt(T("内部管理入口"), "Admin Portal", T("客户与需求管理；将在后续阶段开放"), "#/admin", T("后续阶段")) +
+      cardEnt(T("数据处理入口"), "Data Operations", T("任务、原始资料与交付；将在后续阶段开放"), "#/data", T("后续阶段")) +
       "</div>" +
       '<div class="pcard"><h3>本阶段已实现</h3><div class="cap">真实数据库账户、邮箱验证、需求提交、附件上传与客户隔离</div>' +
       '<div><span class="chip">Argon2id 密码哈希</span><span class="chip">HttpOnly 会话</span><span class="chip">CSRF 防护</span>' +
@@ -178,14 +184,14 @@
     return '<div class="pcard ent"><div class="top"><span class="ico">' + esc(title.slice(0, 1)) + "</span>" +
       "<div><h3>" + esc(title) + '</h3><div class="cap" style="margin:0">' + esc(en) + "</div></div></div>" +
       "<p>" + esc(desc) + "</p>" +
-      '<div class="foot"><span class="tag ' + (tag === "已开放" ? "ok" : "mut") + '">' + esc(tag) + "</span>" +
+      '<div class="foot"><span class="tag ' + (tag === T("已开放") ? "ok" : "mut") + '">' + esc(tag) + "</span>" +
       '<a class="pbtn" style="padding:7px 12px" href="' + href + '">进入</a></div></div>';
   }
 
   /* ---------------- auth ---------------- */
   function paintLogin() {
     paintChrome("landing");
-    view.innerHTML = head("客户登录", "使用注册邮箱与密码登录；未验证邮箱需要先完成验证。", "客户登录") +
+    view.innerHTML = head(T("客户登录"), T("使用注册邮箱与密码登录；未验证邮箱需要先完成验证。"), T("客户登录")) +
       '<div class="pcard" style="max-width:520px"><form class="pform" id="f">' +
       '<div class="field"><label>工作邮箱</label><input id="email" type="email" autocomplete="username"></div>' +
       '<div class="field"><label>密码</label><input id="password" type="password" autocomplete="current-password"></div>' +
@@ -216,7 +222,7 @@
             api("/resend-verification", { method: "POST", body: { email: view.querySelector("#email").value.trim() } })
               .then(function (r) {
                 msg.innerHTML = '<div class="notice ' + (r.verification === "sent" ? "ok" : "warn") + '">' +
-                  esc(r.message || "已处理") + "</div>";
+                  esc(r.message || T("已处理")) + "</div>";
               }).catch(function (e2) { fail(msg, e2); });
           });
         } else if (e.status === 423) {
@@ -232,14 +238,14 @@
 
   function paintRegister() {
     paintChrome("landing");
-    view.innerHTML = head("注册客户账户", "账户写入独立客户数据库；提交后需完成邮箱验证。", "客户注册") +
+    view.innerHTML = head(T("注册客户账户"), T("账户写入独立客户数据库；提交后需完成邮箱验证。"), T("客户注册")) +
       '<div class="pcard" style="max-width:640px"><form class="pform" id="f" style="max-width:none">' +
       '<div class="form2">' +
       '<div class="field"><label>联系人姓名 *</label><input id="contact_name" autocomplete="name"></div>' +
       '<div class="field"><label>工作邮箱 *</label><input id="email" type="email" autocomplete="email"></div>' +
       '<div class="field"><label>公司名称 *</label><input id="company_name" autocomplete="organization"></div>' +
       '<div class="field"><label>联系电话（可选）</label><input id="phone" autocomplete="tel"></div>' +
-      '<div class="field"><label>国家或地区 *</label><input id="country" placeholder="例如：中国 / 越南 / 马来西亚"></div>' +
+      '<div class="field"><label>国家或地区 *</label><input id="country" placeholder="' + esc(T("例如：中国 / 越南 / 马来西亚")) + '"></div>' +
       "</div>" +
       '<div class="form2">' +
       '<div class="field"><label>密码 *</label><input id="password" type="password" autocomplete="new-password">' +
@@ -289,14 +295,14 @@
       var p = kv.split("=");
       if (p[0] === "token") token = decodeURIComponent(p[1] || "");
     });
-    view.innerHTML = head("邮箱验证", "验证链接只能使用一次；过期后可重新发送。", "邮箱验证") +
+    view.innerHTML = head(T("邮箱验证"), T("验证链接只能使用一次；过期后可重新发送。"), T("邮箱验证")) +
       '<div class="pcard" style="max-width:560px"><div id="msg">' +
-      (token ? "正在验证…" : '<div class="notice warn">链接中缺少验证令牌，请从验证邮件重新打开。</div>') +
+      (token ? T("正在验证…") : '<div class="notice warn">链接中缺少验证令牌，请从验证邮件重新打开。</div>') +
       '</div><p class="hint"><a href="#/login">返回登录</a> · <a href="#/">入口总览</a></p></div>';
     var msg = view.querySelector("#msg");
     if (!token) return;
     api("/verify-email", { method: "POST", body: { token: token } }).then(function (r) {
-      msg.innerHTML = '<div class="notice ok">' + esc(r.message || "邮箱验证成功，请登录。") + "</div>" +
+      msg.innerHTML = '<div class="notice ok">' + esc(r.message || T("邮箱验证成功，请登录。")) + "</div>" +
         '<div style="margin-top:10px"><a class="pbtn" href="#/login">前往登录</a></div>';
     }).catch(function (e) { fail(msg, e); });
   }
@@ -304,14 +310,14 @@
   /* ---------------- customer ---------------- */
   function paintDashboard() {
     paintChrome("customer");
-    view.innerHTML = head("客户工作台", "查看需求进度、补充资料与账户信息。", "客户工作台") +
+    view.innerHTML = head(T("客户工作台"), T("查看需求进度、补充资料与账户信息。"), T("客户工作台")) +
       '<div class="pgrid g4" id="kpis"><div class="pcard"><div class="pskel"></div></div></div>' +
       '<div class="pgrid g2"><div class="pcard"><h3>最近需求</h3><div class="cap">按更新时间排序</div><div id="recent"><div class="pskel"></div><div class="pskel short"></div></div>' +
       '<div style="margin-top:12px"><a class="pbtn" href="#/customer/requests/new">创建需求</a> <a class="pbtn ghost" style="color:var(--ink);border-color:var(--line)" href="#/customer/requests">查看全部</a></div></div>' +
       '<div class="pcard"><h3>账户</h3><div class="cap">当前登录客户</div><dl class="kv" id="acct"></dl>' +
       '<div style="margin-top:10px"><a class="pbtn ghost" style="color:var(--ink);border-color:var(--line)" href="#/account">账户资料</a></div></div></div>';
     api("/dashboard").then(function (d) {
-      var kp = [["需求总数", d.total], ["已提交", d.by_status.submitted], ["处理中", d.by_status.processing], ["已完成", d.by_status.completed]];
+      var kp = [[T("需求总数"), d.total], [T("已提交"), d.by_status.submitted], [T("处理中"), d.by_status.processing], [T("已完成"), d.by_status.completed]];
       view.querySelector("#kpis").innerHTML = kp.map(function (x) {
         return '<a class="pcard kpi" style="text-decoration:none;color:inherit" href="#/customer/requests"><div class="lab">' + esc(x[0]) +
           '</div><div class="val">' + esc(x[1]) + "</div><div class=\"note\">需求</div></a>";
@@ -329,10 +335,10 @@
         return;
       }
       host.innerHTML = table([
-        ["编号", function (r) { return '<a href="#/customer/requests/' + esc(r.request_no) + '">' + esc(r.request_no) + "</a>"; }],
-        ["标题", function (r) { return esc(r.title); }],
-        ["状态", function (r) { return pill(r.status); }],
-        ["更新", function (r) { return esc(fmt(r.updated_at)); }]
+        [T("编号"), function (r) { return '<a href="#/customer/requests/' + esc(r.request_no) + '">' + esc(r.request_no) + "</a>"; }],
+        [T("标题"), function (r) { return esc(r.title); }],
+        [T("状态"), function (r) { return pill(r.status); }],
+        [T("更新"), function (r) { return esc(fmt(r.updated_at)); }]
       ], list.items);
     }).catch(function (e) { fail(view.querySelector("#recent"), e); });
   }
@@ -355,24 +361,24 @@
       var p = kv.split("=");
       if (p[0] === "page") PAGE = Math.max(1, parseInt(p[1], 10) || 1);
     });
-    view.innerHTML = head("我的需求", "只显示当前账户提交的需求；点击编号查看详情。", "我的需求") +
+    view.innerHTML = head(T("我的需求"), T("只显示当前账户提交的需求；点击编号查看详情。"), T("我的需求")) +
       '<div class="pcard"><div class="rowline"><div class="cap" style="margin:0" id="cnt">共 0 条</div>' +
       '<a class="pbtn" style="padding:7px 12px" href="#/customer/requests/new">创建需求</a></div><div id="list"><div class="pskel"></div></div><div id="pager"></div></div>';
     api("/requests?page=" + PAGE + "&page_size=20").then(function (list) {
-      view.querySelector("#cnt").textContent = "共 " + list.total + " 条";
+      view.querySelector("#cnt").textContent = T("共") + " " + list.total + " " + T("条");
       var host = view.querySelector("#list");
       if (!list.items.length) {
         host.innerHTML = '<div class="empty"><b>还没有需求</b>点击右上角“创建需求”提交第一条查询。</div>';
         return;
       }
       host.innerHTML = table([
-        ["编号", function (r) { return '<a href="#/customer/requests/' + esc(r.request_no) + '">' + esc(r.request_no) + "</a>"; }],
-        ["标题", function (r) { return esc(r.title); }],
-        ["类型", function (r) { return esc(r.type === "enterprise" ? "指定企业" : "行业与市场"); }],
-        ["状态", function (r) { return pill(r.status); }],
-        ["文件", function (r) { return r.file_count || 0; }],
-        ["提交", function (r) { return esc(fmt(r.created_at)); }],
-        ["更新", function (r) { return esc(fmt(r.updated_at)); }]
+        [T("编号"), function (r) { return '<a href="#/customer/requests/' + esc(r.request_no) + '">' + esc(r.request_no) + "</a>"; }],
+        [T("标题"), function (r) { return esc(r.title); }],
+        [T("类型"), function (r) { return esc(r.type === "enterprise" ? T("指定企业") : T("行业与市场")); }],
+        [T("状态"), function (r) { return pill(r.status); }],
+        [T("文件"), function (r) { return r.file_count || 0; }],
+        [T("提交"), function (r) { return esc(fmt(r.created_at)); }],
+        [T("更新"), function (r) { return esc(fmt(r.updated_at)); }]
       ], list.items);
       var pages = Math.max(1, Math.ceil(list.total / list.page_size));
       view.querySelector("#pager").innerHTML = '<div class="pager"><span>第 ' + list.page + " / " + pages + " 页</span>" +
@@ -386,7 +392,7 @@
   /* ---------------- request detail ---------------- */
   function paintRequestDetail(no) {
     paintChrome("customer");
-    view.innerHTML = head("需求详情", "需求提交后原始内容不可覆盖，可通过补充说明与附件追加信息。", "需求详情") +
+    view.innerHTML = head(T("需求详情"), T("需求提交后原始内容不可覆盖，可通过补充说明与附件追加信息。"), T("需求详情")) +
       '<div class="pcard" id="main"><div class="pskel"></div><div class="pskel short"></div></div>';
     var host = view.querySelector("#main");
     api("/requests/" + encodeURIComponent(no)).then(function (d) {
@@ -395,7 +401,7 @@
         '<div class="cap" style="margin:4px 0 0">' + esc(r.request_no) + " · " + pill(r.status) + "</div></div>" +
         '<a class="pbtn ghost" style="color:var(--ink);border-color:var(--line)" href="#/customer/requests">返回列表</a></div>' +
         '<dl class="kv" style="margin-top:14px">' +
-        "<dt>需求类型</dt><dd>" + esc(r.type === "enterprise" ? "指定企业查询" : "行业与市场查询") + "</dd>" +
+        "<dt>需求类型</dt><dd>" + esc(r.type === "enterprise" ? T("指定企业查询") : T("行业与市场查询")) + "</dd>" +
         "<dt>需求用途</dt><dd>" + esc(r.purpose || "—") + "</dd>" +
         "<dt>期望交付日期</dt><dd>" + esc(r.due_date || "—") + "</dd>" +
         "<dt>提交时间</dt><dd>" + esc(fmt(r.created_at)) + "</dd>" +
@@ -408,7 +414,7 @@
         '<div class="actions" style="margin-top:10px"><input type="file" id="fup" multiple style="font-size:12px">' +
         '<button class="pbtn" id="upbtn" style="padding:7px 12px">上传附件</button></div><div id="fmsg"></div>' +
         "<h3 style=\"margin-top:20px\">补充说明</h3>" +
-        '<textarea id="note" rows="3" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:10px" placeholder="补充信息或说明（提交后不可修改原始需求）"></textarea>' +
+        '<textarea id="note" rows="3" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:10px" placeholder="' + esc(T("补充信息或说明（提交后不可修改原始需求）")) + '"></textarea>' +
         '<div class="wfoot"><span class="sp"></span><button class="pbtn" id="notebtn" style="padding:7px 12px">提交补充</button></div><div id="nmsg"></div>' +
         "<h3 style=\"margin-top:20px\">进度记录</h3><ul class=\"timeline\">" +
         d.events.map(function (e) {
@@ -446,7 +452,7 @@
   function eventText(e) {
     var kind = e.kind || e.event;
     var map = {
-      submitted: "需求已提交", note_added: "客户补充说明", file_uploaded: "客户上传附件"
+      submitted: T("需求已提交"), note_added: T("客户补充说明"), file_uploaded: T("客户上传附件")
     };
     return map[kind] || kind;
   }
@@ -454,7 +460,7 @@
     if (r.type === "enterprise") {
       if (!companies.length) return '<div class="muted">未记录企业清单</div>';
       return '<ul class="filelist">' + companies.map(function (c) {
-        return '<li><span class="nm">' + esc(c.name) + '</span><span class="muted">' + esc(c.reg_no || "未填注册号") + "</span></li>";
+        return '<li><span class="nm">' + esc(c.name) + '</span><span class="muted">' + esc(c.reg_no || T("未填注册号")) + "</span></li>";
       }).join("") + "</ul>";
     }
     var s = r.scope || {};
@@ -470,16 +476,16 @@
       list = Object.keys(dims).map(function (k) {
         var mod = (STATE.catalog && STATE.catalog.modules || []).find(function (x) { return x.key === k; });
         var v = dims[k];
-        var fields = v === "*" ? ["整个模块"] : (Array.isArray(v) ? (v.indexOf("*") >= 0 ? ["整个模块"] : v.map(function (f) {
+        var fields = v === "*" ? [T("整个模块")] : (Array.isArray(v) ? (v.indexOf("*") >= 0 ? [T("整个模块")] : v.map(function (f) {
           var fd = mod && mod.fields.find(function (x) { return x.key === f; });
-          return fd ? fd.label.zh : f;
+          return fd ? PICK(fd.label) : f;
         })) : [String(v)]);
         return { label: mod ? mod.label : { zh: k }, fields: fields };
       });
     }
     if (!list.length) return '<div class="muted">未选择数据维度</div>';
     return list.map(function (m) {
-      var label = m.label && (m.label.zh || m.label.en) ? (m.label.zh || m.label.en) : m.module;
+      var label = m.label ? PICK(m.label) : m.module;
       var fields = (m.fields || []).map(function (f) { return typeof f === "string" ? f : (f.zh || f.en || ""); });
       return '<div style="margin-bottom:8px"><b>' + esc(label) + "</b><div>" +
         fields.map(function (f) { return '<span class="chip">' + esc(f) + "</span>"; }).join("") + "</div></div>";
@@ -501,13 +507,13 @@
   function paintWizard() {
     paintChrome("customer");
     if (!W) W = newWizard();
-    view.innerHTML = head("创建需求", "五步完成：选择类型 → 查询对象 → 数据维度 → 补充要求 → 检查提交。", "创建需求") +
+    view.innerHTML = head(T("创建需求"), T("五步完成：选择类型 → 查询对象 → 数据维度 → 补充要求 → 检查提交。"), T("创建需求")) +
       '<div class="steps" id="steps"></div><div id="stage"></div>';
     renderWizard();
   }
   function renderWizard() {
     var stepsEl = view.querySelector("#steps");
-    var names = ["查询类型", "查询对象", "数据维度", "补充要求", "检查提交"];
+    var names = [T("查询类型"), T("查询对象"), T("数据维度"), T("补充要求"), T("检查提交")];
     stepsEl.innerHTML = names.map(function (n, i) {
       var s = i + 1;
       return '<div class="step ' + (W.step === s ? "on" : "") + (W.step > s ? " done" : "") + '"><b>' + s + "</b>" + esc(n) + "</div>";
@@ -531,7 +537,7 @@
     if (W.type === "enterprise") {
       var lines = W.companies.map(function (c) { return c.name + (c.reg_no ? " | " + c.reg_no : ""); }).join("\n");
       return '<div class="wcard"><h3>第二步：填写查询对象</h3><div class="cap">每行一家企业，格式：企业名称 或 企业名称 | 注册编号；也可上传名单文件（txt/csv 自动解析，其他格式仅作为附件）。</div>' +
-        '<div class="field"><label>企业名单（最多 200 家）</label><textarea id="companies" rows="8" placeholder="示例：\nCông ty Cổ phần Điện tử Sao Mai | 0101234501\n长江精密制造有限公司">' + esc(lines) + "</textarea></div>" +
+        '<div class="field"><label>企业名单（最多 200 家）</label><textarea id="companies" rows="8" placeholder="' + esc(T("示例：企业名单格式")) + '">' + esc(lines) + "</textarea></div>" +
         '<div class="field"><label>企业名单文件（可选）</label><input type="file" id="listfile" accept=".txt,.csv,.xlsx,.xls,.doc,.docx,.pdf"></div>' +
         '<div id="lmsg"></div>' +
         '<div class="wfoot"><button class="pbtn ghost" style="color:var(--ink);border-color:var(--line)" id="prev">上一步</button><span class="sp"></span><button class="pbtn" id="next">下一步</button></div></div>';
@@ -539,9 +545,9 @@
     return '<div class="wcard"><h3>第二步：填写行业与市场范围</h3><div class="cap">选择国家/地区并填写行业；可补充细分行业与其他筛选条件。</div>' +
       '<div class="form2">' +
       '<div class="field"><label>国家或地区 *</label><select id="country"><option value="">请选择</option></select></div>' +
-      '<div class="field"><label>行业 *</label><input id="industry" list="indlist" placeholder="例如：咖啡 / 电子 / 塑料"><datalist id="indlist"></datalist></div>' +
-      '<div class="field"><label>细分行业（可选）</label><input id="sub_industry" placeholder="例如：速溶咖啡"></div>' +
-      '<div class="field"><label>其他筛选条件（可选）</label><input id="filters" placeholder="例如：HS 0901、年进口额 > 100 万美元"></div>' +
+      '<div class="field"><label>行业 *</label><input id="industry" list="indlist" placeholder="' + esc(T("例如：咖啡 / 电子 / 塑料")) + '"><datalist id="indlist"></datalist></div>' +
+      '<div class="field"><label>细分行业（可选）</label><input id="sub_industry" placeholder="' + esc(T("例如：速溶咖啡")) + '"></div>' +
+      '<div class="field"><label>其他筛选条件（可选）</label><input id="filters" placeholder="' + esc(T("例如：HS 0901、年进口额 > 100 万美元")) + '"></div>' +
       "</div>" +
       '<div class="wfoot"><button class="pbtn ghost" style="color:var(--ink);border-color:var(--line)" id="prev">上一步</button><span class="sp"></span><button class="pbtn" id="next">下一步</button></div></div>';
   }
@@ -555,7 +561,7 @@
         var all = sel.indexOf("*") >= 0;
         return '<div class="dim-module" data-mod="' + esc(m.key) + '">' +
           '<div class="dim-head"><input type="checkbox" data-all="1" ' + (all ? "checked" : "") + '>' +
-          '<div class="meta"><b>' + esc(m.label.zh) + ' · ' + esc(m.label.en) + "</b><div class=\"cap\">" + esc(m.desc) + "</div></div></div>" +
+          '<div class="meta"><b>' + esc(PICK(m.label)) + "</b><div class=\"cap\">" + esc(m.desc) + "</div></div></div>" +
           '<div class="dim-body">' + m.fields.map(function (f) {
             var on = all || sel.indexOf(f.key) >= 0;
             return '<label class="chk"><input type="checkbox" data-field="' + esc(f.key) + '" ' + (on ? "checked" : "") + '>' +
@@ -567,11 +573,11 @@
   function stepMeta() {
     return '<div class="wcard"><h3>第四步：补充要求与附件</h3><div class="cap">标题与用途会显示在需求列表；附件上传后只对当前客户可见。</div>' +
       '<div class="form2">' +
-      '<div class="field"><label>需求标题 *</label><input id="title" value="' + esc(W.meta.title) + '" placeholder="例如：越南咖啡进口商初步筛选"></div>' +
-      '<div class="field"><label>需求用途</label><input id="purpose" value="' + esc(W.meta.purpose) + '" placeholder="例如：客户开发 / 授信评估"></div>' +
+      '<div class="field"><label>需求标题 *</label><input id="title" value="' + esc(W.meta.title) + '" placeholder="' + esc(T("例如：越南咖啡进口商初步筛选")) + '"></div>' +
+      '<div class="field"><label>需求用途</label><input id="purpose" value="' + esc(W.meta.purpose) + '" placeholder="' + esc(T("例如：客户开发 / 授信评估")) + '"></div>' +
       '<div class="field"><label>期望交付日期（可选）</label><input id="due_date" type="date" value="' + esc(W.meta.due_date) + '"></div>' +
       "</div>" +
-      '<div class="field"><label>补充说明</label><textarea id="notes" rows="4" placeholder="希望了解的重点、排除条件、交付形式等">' + esc(W.meta.notes) + "</textarea></div>" +
+      '<div class="field"><label>补充说明</label><textarea id="notes" rows="4" placeholder="' + esc(T("希望了解的重点、排除条件、交付形式等")) + '">' + esc(W.meta.notes) + "</textarea></div>" +
       '<div class="field"><label>参考附件（可选，多个）</label><input type="file" id="files" multiple>' +
       '<div class="hint" id="flim"></div></div><ul class="filelist" id="qfiles"></ul>' +
       '<div class="wfoot"><button class="pbtn ghost" style="color:var(--ink);border-color:var(--line)" id="prev">上一步</button><span class="sp"></span><button class="pbtn" id="next">下一步</button></div></div>';
@@ -581,10 +587,10 @@
     var dimLines = Object.keys(W.dims).map(function (k) {
       var m = cat.modules.find(function (x) { return x.key === k; });
       var sel = W.dims[k];
-      var label = m ? m.label.zh : k;
-      var fields = sel.indexOf("*") >= 0 ? ["整个模块"] : sel.map(function (f) {
+      var label = m ? PICK(m.label) : k;
+      var fields = sel.indexOf("*") >= 0 ? [T("整个模块")] : sel.map(function (f) {
         var fld = m && m.fields.find(function (x) { return x.key === f; });
-        return fld ? fld.label.zh : f;
+        return fld ? PICK(fld.label) : f;
       });
       return label + "：" + fields.join("、");
     });
@@ -592,9 +598,9 @@
       ? W.companies.map(function (c) { return c.name + (c.reg_no ? "（" + c.reg_no + "）" : ""); }).join("；")
       : [W.scope.country, W.scope.industry, W.scope.sub_industry, W.scope.filters].filter(Boolean).join(" · ");
     return '<div class="wcard"><h3>第五步：检查并提交</h3><div class="cap">提交后生成唯一需求编号，原始内容不可直接覆盖。</div>' +
-      '<dl class="kv"><dt>查询类型</dt><dd>' + (W.type === "enterprise" ? "指定企业查询" : "行业与市场查询") + "</dd>" +
+      '<dl class="kv"><dt>查询类型</dt><dd>' + (W.type === "enterprise" ? T("指定企业查询") : T("行业与市场查询")) + "</dd>" +
       "<dt>查询范围</dt><dd>" + esc(scope || "—") + "</dd>" +
-      "<dt>数据维度</dt><dd>" + esc(dimLines.join("；") || "未选择") + "</dd>" +
+      "<dt>数据维度</dt><dd>" + esc(dimLines.join("；") || T("未选择")) + "</dd>" +
       "<dt>需求标题</dt><dd>" + esc(W.meta.title || "—") + "</dd>" +
       "<dt>需求用途</dt><dd>" + esc(W.meta.purpose || "—") + "</dd>" +
       "<dt>期望日期</dt><dd>" + esc(W.meta.due_date || "—") + "</dd>" +
@@ -674,7 +680,7 @@
         (STATE.countries || []).forEach(function (c) {
           var o = document.createElement("option");
           o.value = c.code;
-          var lb = typeof c.label === "string" ? c.label : (c.label && (c.label.zh || c.label.en)) || c.code;
+          var lb = typeof c.label === "string" ? c.label : (c.label && PICK(c.label)) || c.code;
           o.textContent = lb + "（" + c.code + "）";
           sel.appendChild(o);
         });
@@ -693,7 +699,7 @@
       var fl = stage.querySelector("#files");
       if (fl) {
         var lim = stage.querySelector("#flim");
-        if (lim && STATE.config) lim.textContent = "允许：" + (STATE.config.allowed_extensions || []).join(" / ") + "；单文件最大 " + STATE.config.max_upload_mb + " MB。";
+        if (lim && STATE.config) lim.textContent = T("允许：") + (STATE.config.allowed_extensions || []).join(" / ") + "；单文件最大 " + STATE.config.max_upload_mb + " MB。";
         fl.addEventListener("change", function () {
           for (var i = 0; i < fl.files.length; i += 1) W.files.push(fl.files[i]);
           renderWizard();
@@ -807,7 +813,7 @@
   /* ---------------- account ---------------- */
   function paintAccount() {
     paintChrome("customer");
-    view.innerHTML = head("账户资料", "可修改联系人、公司、电话与国家/地区；邮箱不可在此修改。", "账户资料") +
+    view.innerHTML = head(T("账户资料"), T("可修改联系人、公司、电话与国家/地区；邮箱不可在此修改。"), T("账户资料")) +
       '<div class="pcard" style="max-width:640px"><form class="pform" id="f" style="max-width:none">' +
       '<div class="form2">' +
       '<div class="field"><label>工作邮箱</label><input id="email" disabled></div>' +
@@ -846,10 +852,10 @@
 
   function paintPlaceholder(kind) {
     paintChrome("landing");
-    var names = { admin: "内部管理入口", data: "数据处理入口", sys: "系统管理" };
-    view.innerHTML = head(names[kind], "该入口属于后续阶段，本阶段只实现客户侧真实账户与需求。", names[kind]) +
+    var names = { admin: T("内部管理入口"), data: T("数据处理入口"), sys: T("系统管理") };
+    view.innerHTML = head(names[kind], T("该入口属于后续阶段，本阶段只实现客户侧真实账户与需求。"), names[kind]) +
       '<div class="pcard" style="max-width:680px"><div class="notice warn">第二阶段范围：客户账户、邮箱验证、需求提交、附件与客户隔离。' +
-      "内部员工、数据人员与系统管理将在后续阶段开放。</div>" +
+      T("内部员工、数据人员与系统管理将在后续阶段开放。</div>") +
       '<p class="hint"><a href="#/">返回入口总览</a></p></div>';
   }
 
@@ -864,6 +870,9 @@
   });
 
   window.addEventListener("hashchange", route);
+  if (window.PT) {
+    window.PT.onChange = function () { route(); };
+  }
 
   function boot() {
     Promise.all([
@@ -886,7 +895,7 @@
     }).then(function (r) {
       var ov = r[1] || {};
       STATE.industries = (ov.industries || []).slice(0, 24).map(function (x) {
-        var lb = typeof x.label === "string" ? x.label : (x.label && (x.label.zh || x.label.en)) || x.industry || "";
+        var lb = typeof x.label === "string" ? x.label : (x.label && PICK(x.label)) || x.industry || "";
         return { label: lb };
       }).filter(function (x) { return !!x.label; });
       route();
@@ -895,5 +904,6 @@
     });
   }
 
+  if (window.PT) window.PT.apply();
   boot();
 })();

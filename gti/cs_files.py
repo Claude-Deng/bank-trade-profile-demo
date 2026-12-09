@@ -64,7 +64,12 @@ def _dest(customer_id: int, ext: str) -> Tuple[Path, str]:
     return folder / stored, stored
 
 
-def save_upload(con, upload: UploadFile, customer_id: int, request_id: int | None) -> Dict[str, Any]:
+def store_upload(upload: UploadFile, customer_id: int) -> Dict[str, Any]:
+    """Stream the upload to disk. No database writes happen here.
+
+    The caller owns the transaction: if the DB write fails it must call
+    discard_file(meta) so a failed request never leaves a file behind.
+    """
     s = cs_config.settings()
     original = safe_original_name(upload.filename or "")
     ext = extension_of(original)
@@ -104,21 +109,44 @@ def save_upload(con, upload: UploadFile, customer_id: int, request_id: int | Non
             except OSError:
                 pass
         raise
-
-    # DB write is the last step: a failure here leaves no orphan business record
-    row = con.execute(
-        "INSERT INTO cs_files (customer_id, request_id, stored_name, original_name, content_type,"
-        " size_bytes, sha256, created_at) VALUES (?,?,?,?,?,?,?,?)",
-        (customer_id, request_id, rel_name, original, upload.content_type or "", size, digest.hexdigest(),
-         now_iso()),
-    )
-    con.commit()
     return {
-        "id": row.lastrowid,
+        "stored_name": rel_name,
         "original_name": original,
         "size_bytes": size,
         "content_type": upload.content_type or "",
         "sha256": digest.hexdigest(),
+    }
+
+
+def insert_file(con, customer_id: int, request_id: int | None, meta: Dict[str, Any]) -> int:
+    cur = con.execute(
+        "INSERT INTO cs_files (customer_id, request_id, stored_name, original_name, content_type,"
+        " size_bytes, sha256, created_at) VALUES (?,?,?,?,?,?,?,?)",
+        (customer_id, request_id, meta["stored_name"], meta["original_name"], meta["content_type"],
+         meta["size_bytes"], meta["sha256"], now_iso()),
+    )
+    return int(cur.lastrowid)
+
+
+def discard_file(meta: Dict[str, Any]) -> None:
+    try:
+        path = resolve_download(meta["stored_name"])
+        if path.exists():
+            path.unlink()
+    except Exception:
+        pass
+
+
+def save_upload(con, upload: UploadFile, customer_id: int, request_id: int | None) -> Dict[str, Any]:
+    meta = store_upload(upload, customer_id)
+    meta["id"] = insert_file(con, customer_id, request_id, meta)
+    con.commit()
+    return {
+        "id": meta["id"],
+        "original_name": meta["original_name"],
+        "size_bytes": meta["size_bytes"],
+        "content_type": meta["content_type"],
+        "sha256": meta["sha256"],
     }
 
 

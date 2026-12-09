@@ -22,11 +22,11 @@ from . import cs_catalog, cs_config, cs_db, cs_files, cs_mail, cs_security
 router = APIRouter(prefix="/v1/portal", tags=["portal"])
 
 STATUS_LABELS = {
-    "submitted": {"zh": "已提交", "en": "Submitted"},
-    "processing": {"zh": "处理中", "en": "Processing"},
-    "waiting_customer": {"zh": "等待客户补充", "en": "Waiting for customer"},
-    "completed": {"zh": "已完成", "en": "Completed"},
-    "closed": {"zh": "已关闭", "en": "Closed"},
+    "submitted": {"zh": "已提交", "en": "Submitted", "vi": "Đã gửi"},
+    "processing": {"zh": "处理中", "en": "Processing", "vi": "Đang xử lý"},
+    "waiting_customer": {"zh": "等待客户补充", "en": "Waiting for customer", "vi": "Chờ khách bổ sung"},
+    "completed": {"zh": "已完成", "en": "Completed", "vi": "Hoàn thành"},
+    "closed": {"zh": "已关闭", "en": "Closed", "vi": "Đã đóng"},
 }
 CUSTOMER_STATUSES = ("submitted", "processing", "waiting_customer", "completed", "closed")
 
@@ -82,6 +82,13 @@ class NoteIn(BaseModel):
 
 
 # -------------------------------------------------------------------- helpers
+def _env_int(name, default):
+    try:
+        return int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
 def _client_ip(request: Request) -> str:
     s = cs_config.settings()
     if s["trust_proxy"]:
@@ -189,7 +196,16 @@ def public_config():
 # ------------------------------------------------------------------- register
 @router.post("/register", status_code=201)
 def register(body: RegisterIn, request: Request):
+    try:
+        cs_config.settings()
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="生产配置不完整，注册暂不可用，请联系管理员")
     _ensure_schema()
+    email = body.email.strip().lower()
+    with cs_db.connect() as con:
+        cs_security.rate_limit(con, "register_ip", _client_ip(request), _env_int("CS_RATE_REGISTER_IP", 10), 3600)
+        cs_security.rate_limit(con, "register_email", email, _env_int("CS_RATE_REGISTER_EMAIL", 3), 3600)
+        con.commit()
     email = (body.email or "").strip().lower()
     if not cs_security.valid_email(email):
         raise HTTPException(status_code=422, detail="邮箱格式不正确")
@@ -201,7 +217,10 @@ def register(body: RegisterIn, request: Request):
     if not (body.country or "").strip():
         raise HTTPException(status_code=422, detail="请填写国家或地区")
 
-    s = cs_config.settings()
+    try:
+        s = cs_config.settings()
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="生产配置不完整，注册暂不可用，请联系管理员")
     if s["production"] and not cs_config.smtp_configured(s):
         raise HTTPException(status_code=503, detail="邮件服务尚未配置，暂时无法完成注册，请联系管理员")
     con = cs_db.connect()
@@ -270,6 +289,9 @@ def register(body: RegisterIn, request: Request):
 @router.post("/verify-email")
 def verify_email(body: VerifyIn, request: Request):
     _ensure_schema()
+    with cs_db.connect() as con:
+        cs_security.rate_limit(con, "verify_ip", _client_ip(request), _env_int("CS_RATE_VERIFY_IP", 20), 3600)
+        con.commit()
     con = cs_db.connect()
     try:
         row = con.execute(
@@ -299,6 +321,11 @@ def verify_email(body: VerifyIn, request: Request):
 @router.post("/resend-verification")
 def resend_verification(body: ResendIn, request: Request):
     _ensure_schema()
+    email = body.email.strip().lower()
+    with cs_db.connect() as con:
+        cs_security.rate_limit(con, "resend_ip", _client_ip(request), _env_int("CS_RATE_RESEND_IP", 10), 3600)
+        cs_security.rate_limit(con, "resend_email", email, _env_int("CS_RATE_RESEND_EMAIL", 3), 3600)
+        con.commit()
     email = (body.email or "").strip().lower()
     s = cs_config.settings()
     con = cs_db.connect()
@@ -307,11 +334,15 @@ def resend_verification(body: ResendIn, request: Request):
         generic = {"ok": True, "message": "如果该邮箱存在且未验证，我们已重新生成验证链接。"}
         if not row or row["email_verified_at"] or row["status"] == "disabled":
             return generic
+        # 60s cooldown: repeated clicks must not send repeated mail
+        if cs_security.recent_token_issued(con, row["id"], 60):
+            return generic
         if not cs_config.smtp_configured(s):
             raise HTTPException(status_code=503, detail="邮件服务尚未配置，无法发送验证邮件")
         token = cs_security.new_token(32)
         stamp = cs_db.now_iso()
         with con:
+            cs_security.invalidate_unused_tokens(con, row["id"])
             con.execute(
                 "INSERT INTO cs_email_tokens (customer_id, token_hash, purpose, expires_at, created_at)"
                 " VALUES (?,?,?,?,?)",
@@ -338,6 +369,8 @@ def login(body: LoginIn, request: Request, response: Response):
     try:
         row = con.execute("SELECT * FROM cs_customers WHERE email = ?", (email,)).fetchone()
         ip = _client_ip(request)
+        if cs_security.recent_failures_by_ip(con, ip, minutes=15) >= 30:
+            raise HTTPException(status_code=423, detail="尝试次数过多，请稍后再试")
         locked = cs_security.parse_iso(row["locked_until"]) if row else None
         if locked and locked > cs_security.now():
             raise HTTPException(status_code=423, detail="尝试次数过多，账户暂时锁定，请稍后再试")
@@ -561,37 +594,39 @@ def create_request(body: RequestIn, request: Request, ctx=Depends(auth_ctx)):
             raise HTTPException(status_code=422, detail="期望交付日期格式应为 YYYY-MM-DD")
 
     stamp = cs_db.now_iso()
-    no = _request_no()
+    rid = None
     for _ in range(5):
+        candidate = _request_no()
         try:
             with con:
                 cur = con.execute(
                     "INSERT INTO cs_requests (request_no, customer_id, type, title, purpose, notes, due_date,"
                     " scope_json, dimensions_json, status, submitted_at, created_at, updated_at)"
                     " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (no, cid, body.type, body.title.strip(), body.purpose.strip(), body.notes.strip(), due,
+                    (candidate, cid, body.type, body.title.strip(), body.purpose.strip(), body.notes.strip(), due,
                      json.dumps(scope, ensure_ascii=False), json.dumps(dimensions, ensure_ascii=False),
                      "submitted", stamp, stamp, stamp),
                 )
+                rid = int(cur.lastrowid)
+                for i, c in enumerate(scope.get("companies", [])):
+                    con.execute(
+                        "INSERT INTO cs_request_companies (request_id, name, reg_no, position) VALUES (?,?,?,?)",
+                        (rid, c["name"], c["reg_no"], i),
+                    )
+                con.execute(
+                    "INSERT INTO cs_request_events (request_id, actor_type, actor_id, kind, note, created_at)"
+                    " VALUES (?,?,?,?,?,?)", (rid, "customer", cid, "submitted", "", stamp),
+                )
+                cs_security.audit(con, "request_create", "customer", cid, "request", candidate,
+                                  _client_ip(request), f"type={body.type} modules={','.join(dimensions)}")
+            no = candidate
             break
         except sqlite3.IntegrityError:
-            no = _request_no()
-    else:
+            rid = None
+            continue
+    if rid is None:
         raise HTTPException(status_code=500, detail="需求编号生成失败，请重试")
 
-    rid = int(cur.lastrowid)
-    with con:
-        for i, c in enumerate(scope.get("companies", [])):
-            con.execute(
-                "INSERT INTO cs_request_companies (request_id, name, reg_no, position) VALUES (?,?,?,?)",
-                (rid, c["name"], c["reg_no"], i),
-            )
-        con.execute(
-            "INSERT INTO cs_request_events (request_id, actor_type, actor_id, kind, note, created_at)"
-            " VALUES (?,?,?,?,?,?)", (rid, "customer", cid, "submitted", "", stamp),
-        )
-    cs_security.audit(con, "request_create", "customer", cid, "request", no, _client_ip(request),
-                      f"type={body.type} modules={','.join(dimensions)}")
     row = con.execute("SELECT * FROM cs_requests WHERE id = ?", (rid,)).fetchone()
     return _request_detail(con, row)
 
@@ -649,21 +684,32 @@ def upload_request_file(request_no: str, request: Request, file: UploadFile = Fi
     con, cid = ctx["con"], ctx["customer"]["id"]
     row = _request_row(con, cid, request_no)
     try:
-        meta = cs_files.save_upload(con, file, cid, row["id"])
+        meta = cs_files.store_upload(file, cid)
     except cs_files.UploadTooLarge as exc:
         raise HTTPException(status_code=413, detail=str(exc))
     except cs_files.UploadError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     stamp = cs_db.now_iso()
-    with con:
-        con.execute(
-            "INSERT INTO cs_request_events (request_id, actor_type, actor_id, kind, note, created_at)"
-            " VALUES (?,?,?,?,?,?)", (row["id"], "customer", cid, "file_uploaded", meta["original_name"], stamp),
-        )
-        con.execute("UPDATE cs_requests SET updated_at = ? WHERE id = ?", (stamp, row["id"]))
-    cs_security.audit(con, "file_upload", "customer", cid, "request", request_no, _client_ip(request),
-                      meta["original_name"])
-    return meta
+    try:
+        with con:
+            file_id = cs_files.insert_file(con, cid, row["id"], meta)
+            con.execute(
+                "INSERT INTO cs_request_events (request_id, actor_type, actor_id, kind, note, created_at)"
+                " VALUES (?,?,?,?,?,?)", (row["id"], "customer", cid, "file_uploaded", meta["original_name"], stamp),
+            )
+            con.execute("UPDATE cs_requests SET updated_at = ? WHERE id = ?", (stamp, row["id"]))
+            cs_security.audit(con, "file_upload", "customer", cid, "request", request_no, _client_ip(request),
+                              meta["original_name"])
+    except Exception:
+        cs_files.discard_file(meta)
+        raise
+    return {
+        "id": file_id,
+        "original_name": meta["original_name"],
+        "size_bytes": meta["size_bytes"],
+        "content_type": meta["content_type"],
+        "sha256": meta["sha256"],
+    }
 
 
 @router.get("/files/{file_id}")
@@ -699,6 +745,7 @@ def dev_verification_link(email: str = Query(min_length=3)):
         token = cs_security.new_token(32)
         stamp = cs_db.now_iso()
         with con:
+            cs_security.invalidate_unused_tokens(con, row["id"])
             con.execute(
                 "INSERT INTO cs_email_tokens (customer_id, token_hash, purpose, expires_at, created_at)"
                 " VALUES (?,?,?,?,?)",

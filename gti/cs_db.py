@@ -17,7 +17,7 @@ from typing import Dict, List, Tuple
 
 from . import cs_config
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 MIGRATIONS: List[Tuple[int, List[str]]] = [
     (
@@ -153,6 +153,20 @@ MIGRATIONS: List[Tuple[int, List[str]]] = [
             "CREATE INDEX IF NOT EXISTS ix_cs_files_request ON cs_files(request_id)",
             "CREATE INDEX IF NOT EXISTS ix_cs_email_tokens_hash ON cs_email_tokens(token_hash)",
             "CREATE INDEX IF NOT EXISTS ix_cs_login_email_time ON cs_login_attempts(email, created_at)",
+        ],
+    ),
+    (
+        2,
+        [
+            """
+            CREATE TABLE IF NOT EXISTS cs_rate_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                scope TEXT NOT NULL,
+                key TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS ix_rate_scope_key ON cs_rate_events (scope, key, created_at)",
         ],
     ),
 ]

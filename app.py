@@ -4,9 +4,10 @@ import sqlite3
 from datetime import date
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import analytics
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB = os.environ.get("GTI_DB") or os.path.join(BASE, "demo.db")
@@ -75,6 +76,25 @@ app.include_router(directory_router)
 app.include_router(risk_router)
 app.include_router(trade_router)
 app.include_router(portal_router)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _localized_http_error(request, exc):
+    """Translate customer-service messages to the caller's language.
+
+    Unknown messages (including the GEI intelligence API's own strings) are
+    returned unchanged, so this never masks an error.
+    """
+    from gti import cs_i18n
+
+    detail = exc.detail
+    if isinstance(detail, str):
+        detail = cs_i18n.translate(detail, cs_i18n.lang_from_request(request))
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": detail},
+        headers=getattr(exc, "headers", None),
+    )
 
 
 @app.on_event("startup")

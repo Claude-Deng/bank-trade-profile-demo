@@ -34,19 +34,28 @@ def send_email(to: str, subject: str, text: str, html: str | None = None) -> Non
     if html:
         msg.add_alternative(html, subtype="html")
 
+    mode = s["smtp_mode"]
+    if s["production"] and mode == "none":
+        raise MailDeliveryError("生产环境禁止使用明文 SMTP")
     try:
-        if s["smtp_ssl"]:
+        if mode == "ssl":
             context = ssl.create_default_context()
             with smtplib.SMTP_SSL(s["smtp_host"], int(s["smtp_port"]), timeout=15, context=context) as smtp:
                 if s["smtp_user"]:
                     smtp.login(s["smtp_user"], s["smtp_password"])
                 smtp.send_message(msg)
-        else:
+        elif mode == "starttls":
             with smtplib.SMTP(s["smtp_host"], int(s["smtp_port"]), timeout=15) as smtp:
                 smtp.ehlo()
-                if s["smtp_tls"]:
-                    smtp.starttls(context=ssl.create_default_context())
-                    smtp.ehlo()
+                smtp.starttls(context=ssl.create_default_context())
+                # A server that does not speak TLS raises SMTPNotSupportedError above;
+                # we never fall back to cleartext.
+                smtp.ehlo()
+                if s["smtp_user"]:
+                    smtp.login(s["smtp_user"], s["smtp_password"])
+                smtp.send_message(msg)
+        else:
+            with smtplib.SMTP(s["smtp_host"], int(s["smtp_port"]), timeout=15) as smtp:
                 if s["smtp_user"]:
                     smtp.login(s["smtp_user"], s["smtp_password"])
                 smtp.send_message(msg)
@@ -60,33 +69,52 @@ def verification_link(token: str) -> str:
 
 
 def send_verification(email: str, token: str, contact_name: str = "") -> None:
+    """Send one email that is readable in zh / en / vi.
+
+    The portal does not yet store a preferred language, so a single message
+    carries all three sections rather than guessing.
+    """
     link = verification_link(token)
     name = contact_name or email
     text = (
-        f"您好 {name}，\n\n"
+        f"{name} 您好，\n\n"
         "感谢注册 GEI 客户服务。请打开下面的链接完成邮箱验证（24 小时内有效）：\n"
         f"{link}\n\n"
-        "如果这不是您本人的操作，请忽略本邮件。\n\n"
+        "Hello " + name + ",\n\n"
+        "Thank you for registering with GEI Customer Service. Open the link below to verify your email "
+        "(valid for 24 hours):\n"
+        f"{link}\n\n"
+        "Xin chào " + name + ",\n\n"
+        "Cảm ơn bạn đã đăng ký Dịch vụ Khách hàng GEI. Mở liên kết dưới đây để xác minh email "
+        "(có hiệu lực 24 giờ):\n"
+        f"{link}\n\n"
+        "如果这不是您本人的操作，请忽略本邮件。 / If this was not you, ignore this email. / "
+        "Nếu không phải bạn, hãy bỏ qua email này.\n\n"
         "GEI — Global Enterprise Intelligence"
     )
+    subject = "GEI 邮箱验证 / Verify your email / Xác minh email"
     html = (
-        f"<p>您好 {name}，</p>"
+        '<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#16324a">'
+        f"<p>{name} 您好，</p>"
         "<p>感谢注册 GEI 客户服务。请点击下面的链接完成邮箱验证（24 小时内有效）：</p>"
         f'<p><a href="{link}">{link}</a></p>'
-        "<p>如果这不是您本人的操作，请忽略本邮件。</p>"
-        "<p>GEI — Global Enterprise Intelligence</p>"
+        "<hr style=\"border:none;border-top:1px solid #e3e8ee;margin:18px 0\">"
+        f"<p>Hello {name},</p>"
+        "<p>Thank you for registering with GEI Customer Service. Verify your email within 24 hours:</p>"
+        f'<p><a href="{link}">{link}</a></p>'
+        "<hr style=\"border:none;border-top:1px solid #e3e8ee;margin:18px 0\">"
+        f"<p>Xin chào {name},</p>"
+        "<p>Cảm ơn bạn đã đăng ký Dịch vụ Khách hàng GEI. Xác minh email trong 24 giờ:</p>"
+        f'<p><a href="{link}">{link}</a></p>'
+        "<p style=\"color:#7b8b9a;font-size:12px\">如果这不是您本人的操作，请忽略本邮件。 / "
+        "If this was not you, ignore this email. / Nếu không phải bạn, hãy bỏ qua email này.</p>"
+        "</div>"
     )
-    send_email(email, "GEI 客户服务 · 请验证您的邮箱", text, html)
+    send_email(email, subject, text, html)
 
-
-def config_summary() -> Dict[str, str]:
+def config_summary() -> dict:
+    """Non-secret description of the mail transport, for the portal config endpoint."""
     s = cs_config.settings()
-    if not cs_config.smtp_configured(s):
-        return {"status": "not_configured", "detail": "CS_SMTP_HOST / CS_SMTP_FROM 未配置"}
-    return {
-        "status": "configured",
-        "host": s["smtp_host"],
-        "port": str(s["smtp_port"]),
-        "from": s["smtp_from"],
-        "tls": "starttls" if s["smtp_tls"] else ("ssl" if s["smtp_ssl"] else "plain"),
-    }
+    if not s.get("smtp_host") or not s.get("smtp_from"):
+        return {"status": "not_configured", "mode": "none"}
+    return {"status": "configured", "mode": s.get("smtp_mode") or "starttls"}

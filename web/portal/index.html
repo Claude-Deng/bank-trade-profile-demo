@@ -5,22 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GEI 客户服务 · Customer Service Portal</title>
 <meta name="description" content="GEI customer service work entrances: customer portal, admin portal, data operations. Phase 1 framework.">
-<link rel="stylesheet" href="portal.css?v=3">
+<link rel="stylesheet" href="portal.css?v=4">
 </head>
 <body>
 <header class="ptop">
   <a class="pbrand" href="#/">
     <span class="pmark">GEI</span>
     <span class="ptxt">
-      <b>GEI 客户服务</b>
-      <i>Customer Service Workspace</i>
+      <b data-pt="GEI 客户服务">GEI 客户服务</b>
+      <i data-pt="客户服务工作区">Customer Service Workspace</i>
     </span>
   </a>
   <div class="pctx" id="pctx"></div>
   <div class="pactions">
-    <a class="plink" href="/v2/">返回情报平台</a>
+    <span class="plangs">
+      <button data-lang="zh" class="plang on">中文</button>
+      <button data-lang="en" class="plang">EN</button>
+      <button data-lang="vi" class="plang">VI</button>
+    </span>
+    <a class="plink" href="/v2/" data-pt="返回情报平台">返回情报平台</a>
     <span class="prole" id="prole" hidden></span>
-    <button class="pbtn ghost" id="plogout" hidden>退出</button>
+    <button class="pbtn ghost" id="plogout" hidden data-pt="退出">退出</button>
   </div>
 </header>
 
@@ -30,11 +35,12 @@
 </div>
 
 <footer class="pfoot">
-  <span>GEI 客户服务 · 第一阶段框架 · 演示身份，非生产认证</span>
+  <span data-pt="GEI 客户服务 · 真实账户，数据与情报平台分离">GEI 客户服务 · 真实账户，数据与情报平台分离</span>
   <span class="sp"></span>
-  <a href="#/sys">系统管理（预留）</a>
+  <a href="#/sys" data-pt="系统管理（预留）">系统管理（预留）</a>
 </footer>
 
-<script src="portal.js?v=5"></script>
+<script src="i18n.js?v=10"></script>
+<script src="portal.js?v=9"></script>
 </body>
 </html>

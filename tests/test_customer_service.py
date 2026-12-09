@@ -19,6 +19,7 @@ CS_KEYS = [
     "CS_DB_PATH", "CS_UPLOAD_DIR", "CS_SECRET_KEY", "CS_APP_ENV",
     "CS_DEV_AUTO_VERIFY", "CS_MAX_UPLOAD_MB", "CS_SMTP_HOST", "CS_SMTP_PORT",
     "CS_SMTP_USER", "CS_SMTP_PASSWORD", "CS_SMTP_FROM", "CS_SMTP_TLS",
+    "CS_RATE_REGISTER_IP", "CS_RATE_REGISTER_EMAIL", "CS_RATE_RESEND_IP", "CS_RATE_VERIFY_IP", "CS_RATE_RESEND_EMAIL",
 ]
 
 
@@ -35,6 +36,11 @@ def client(tmp_path_factory):
         "CS_MAX_UPLOAD_MB": "2",
         "CS_SMTP_HOST": "",
         "CS_SMTP_FROM": "",
+        "CS_RATE_REGISTER_IP": "10000",
+        "CS_RATE_REGISTER_EMAIL": "10000",
+        "CS_RATE_RESEND_IP": "10000",
+        "CS_RATE_VERIFY_IP": "10000",
+        "CS_RATE_RESEND_EMAIL": "10000",
     })
     cs_db.reset_ready_cache()
     from app import app as gei_app
@@ -89,7 +95,7 @@ def _create_request(client, csrf, companies=None, dims=None):
         "notes": "",
         "due_date": "2026-12-31",
         "scope": {"companies": companies or [{"name": "Sao Mai Electronics JSC", "reg_no": "0101234501"}]},
-        "dimensions": dims or {"basic": ["legal_name", "location"], "legal": ["legal_cases"]},
+        "dimensions": dims or {"company_basic": ["company_name", "city"], "legal": ["case_no", "cause"]},
     }
     return client.post(f"{API}/requests", json=body, headers={"X-CSRF-Token": csrf})
 
@@ -214,9 +220,9 @@ def test_catalog_exposes_real_gei_fields(client):
     r = client.get(f"{API}/catalog")
     assert r.status_code == 200
     modules = {m["key"]: m for m in r.json()["modules"]}
-    assert {"basic", "ownership", "legal", "ip"} <= set(modules)
-    names = [f["key"] for f in modules["basic"]["fields"]]
-    assert "legal_name" in names and len(names) > 5
+    assert {"company_basic", "ownership", "legal", "ip"} <= set(modules)
+    names = [f["key"] for f in modules["company_basic"]["fields"]]
+    assert "company_name" in names and len(names) > 5
 
 
 def test_create_request_generates_number_and_persists_scope(client):
@@ -231,7 +237,7 @@ def test_create_request_generates_number_and_persists_scope(client):
     assert detail.status_code == 200
     d = detail.json()
     assert d["scope"]["companies"][0]["name"] == "Sao Mai Electronics JSC"
-    assert "basic" in d["dimensions"]
+    assert "company_basic" in d["dimensions"]
 
 
 def test_create_request_rejects_unknown_dimensions(client):
@@ -247,7 +253,7 @@ def test_industry_request_requires_country_and_industry(client):
     r = client.post(f"{API}/requests", json={
         "type": "industry", "title": "行业需求", "purpose": "",
         "notes": "", "due_date": "", "scope": {"country": "VN"},
-        "dimensions": {"basic": ["legal_name"]},
+        "dimensions": {"company_basic": ["company_name"]},
     }, headers={"X-CSRF-Token": csrf})
     assert r.status_code == 422
 

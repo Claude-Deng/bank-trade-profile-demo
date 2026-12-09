@@ -1,19 +1,25 @@
-"""Configuration for the GEI customer-service portal (phase 2).
+"""Configuration for the GEI customer-service portal.
 
 All values come from environment variables so the same code runs in development
 and production. Nothing here touches the GEI intelligence database.
+
+Production is strict: settings() raises RuntimeError when a security-critical
+value is missing or unsafe, so the app refuses to start in a half-configured
+state.
 """
 from __future__ import annotations
 
 import os
 import secrets
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
+from urllib.parse import urlparse
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_VAR = BASE_DIR / "var"
 
 _TRUE = {"1", "true", "yes", "on"}
+_SMTP_MODES = {"starttls", "ssl", "none"}
 
 
 def _env(name: str, default: str = "") -> str:
@@ -33,13 +39,15 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return raw in _TRUE
 
 
-def _secret_key() -> str:
-    """Session/CSRF secret.
+def is_production() -> bool:
+    raw = _env("CS_ENV") or _env("CS_APP_ENV") or _env("APP_ENV", "development")
+    return raw.lower() in {"production", "prod"}
 
-    Development gets a per-process random secret when none is configured (which
-    invalidates sessions on restart, acceptable for local work). Production must
-    configure CS_SECRET_KEY explicitly; settings() raises otherwise.
-    """
+
+_DEV_SECRET = secrets.token_urlsafe(48)
+
+
+def _secret_key() -> str:
     configured = _env("CS_SECRET_KEY")
     if configured:
         return configured
@@ -48,12 +56,59 @@ def _secret_key() -> str:
     return _DEV_SECRET
 
 
-_DEV_SECRET = secrets.token_urlsafe(48)
+def _smtp_mode() -> str:
+    """Explicit transport mode: starttls | ssl | none.
+
+    Legacy CS_SMTP_SSL / CS_SMTP_TLS are still understood when CS_SMTP_MODE is
+    absent, but a malformed explicit mode is always an error — never a silent
+    downgrade to plaintext.
+    """
+    raw = _env("CS_SMTP_MODE").lower()
+    if raw:
+        if raw not in _SMTP_MODES:
+            raise RuntimeError(
+                f"CS_SMTP_MODE={raw!r} is invalid; expected one of starttls, ssl, none"
+            )
+        return raw
+    if _env_bool("CS_SMTP_SSL", False):
+        return "ssl"
+    if _env_bool("CS_SMTP_TLS", False):
+        return "starttls"
+    return "none"
 
 
-def is_production() -> bool:
-    raw = _env("CS_APP_ENV") or _env("APP_ENV", "development")
-    return raw.lower() in {"production", "prod"}
+def _public_base_url() -> str:
+    return _env("CS_PUBLIC_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+
+
+def _is_local_host(host: str) -> bool:
+    host = (host or "").lower()
+    return (
+        host in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+        or host.startswith("127.")
+        or host.endswith(".localhost")
+    )
+
+
+def production_problems(s: Dict[str, Any]) -> List[str]:
+    """Return every blocking problem for production, in human-readable form."""
+    problems: List[str] = []
+    if len(s["secret_key"] or "") < 32:
+        problems.append("CS_SECRET_KEY 至少需要 32 个字符")
+    if not s["cookie_secure"]:
+        problems.append("生产环境必须设置 CS_COOKIE_SECURE=true")
+    parsed = urlparse(s["public_base_url"])
+    if parsed.scheme != "https":
+        problems.append("CS_PUBLIC_BASE_URL 必须是 HTTPS 地址")
+    if not parsed.hostname or _is_local_host(parsed.hostname):
+        problems.append("CS_PUBLIC_BASE_URL 不能使用 localhost / 127.0.0.1 等本机地址")
+    if parsed.username or parsed.password:
+        problems.append("CS_PUBLIC_BASE_URL 不能包含用户名或密码")
+    if not s["smtp_host"] or not s["smtp_from"]:
+        problems.append("生产环境必须配置 CS_SMTP_HOST 与 CS_SMTP_FROM")
+    if s["smtp_mode"] == "none":
+        problems.append("生产环境禁止 CS_SMTP_MODE=none，必须使用 starttls 或 ssl")
+    return problems
 
 
 def settings() -> Dict[str, Any]:
@@ -61,7 +116,8 @@ def settings() -> Dict[str, Any]:
     secure_cookie = _env_bool("CS_COOKIE_SECURE", production)
     db_path = Path(_env("CS_DB_PATH", str(DEFAULT_VAR / "customer_service.db")))
     upload_dir = Path(_env("CS_UPLOAD_DIR", str(DEFAULT_VAR / "customer_uploads")))
-    return {
+    base_url = _public_base_url()
+    result: Dict[str, Any] = {
         "env": "production" if production else "development",
         "production": production,
         "db_path": db_path,
@@ -71,13 +127,16 @@ def settings() -> Dict[str, Any]:
         "session_hours": _env_int("CS_SESSION_HOURS", 72),
         "cookie_secure": secure_cookie,
         "cookie_samesite": _env("CS_COOKIE_SAMESITE", "lax"),
-        "public_base_url": _env("CS_PUBLIC_BASE_URL", "http://127.0.0.1:8000").rstrip("/"),
+        "public_base_url": base_url,
         "max_upload_mb": _env_int("CS_MAX_UPLOAD_MB", 20),
         "allowed_ext": [
             e if e.startswith(".") else "." + e
             for e in [
                 x.strip().lower()
-                for x in _env("CS_ALLOWED_EXT", ".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.txt,.csv").split(",")
+                for x in _env(
+                    "CS_ALLOWED_EXT",
+                    ".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.txt,.csv",
+                ).split(",")
                 if x.strip()
             ]
         ],
@@ -86,13 +145,17 @@ def settings() -> Dict[str, Any]:
         "smtp_user": _env("CS_SMTP_USER"),
         "smtp_password": _env("CS_SMTP_PASSWORD"),
         "smtp_from": _env("CS_SMTP_FROM", _env("CS_SMTP_USER")),
-        "smtp_tls": _env_bool("CS_SMTP_TLS", True),
-        "smtp_ssl": _env_bool("CS_SMTP_SSL", False),
+        "smtp_mode": _smtp_mode(),
         "login_max_fails": _env_int("CS_LOGIN_MAX_FAILS", 5),
         "login_lock_minutes": _env_int("CS_LOGIN_LOCK_MINUTES", 15),
         "dev_auto_verify": _env_bool("CS_DEV_AUTO_VERIFY", False) and not production,
         "trust_proxy": _env_bool("CS_TRUST_PROXY", False),
     }
+    if production:
+        problems = production_problems(result)
+        if problems:
+            raise RuntimeError("生产环境配置不安全，已阻止启动：\n- " + "\n- ".join(problems))
+    return result
 
 
 def smtp_configured(s: Dict[str, Any] | None = None) -> bool:
