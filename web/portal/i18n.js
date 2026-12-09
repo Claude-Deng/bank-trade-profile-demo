@@ -35,6 +35,10 @@
       en: "Upload again",
       vi: "Tải lên lại"
     },
+    "浏览器无法可靠保存附件状态，本次上传尚未开始，请处理浏览器存储问题后重试。": {
+      en: "The browser cannot reliably store the attachment state, so no upload was started. Fix browser storage and try again.",
+      vi: "Trình duyệt không lưu trạng thái tệp một cách đáng tin cậy nên chưa bắt đầu tải lên. Hãy xử lý dung lượng lưu trữ rồi thử lại."
+    },
     "浏览器无法保存或读取附件状态，当前无法确认附件是否全部上传。": {
       en: "This browser cannot save or read the attachment state, so completion cannot be confirmed.",
       vi: "Trình duyệt không lưu hoặc đọc được trạng thái tệp, nên chưa thể xác nhận đã tải lên đầy đủ."

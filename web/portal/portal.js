@@ -852,9 +852,19 @@
         },
       });
     }).then(function (r) {
+      var status = r && r.status;
       return api("/requests/" + encodeURIComponent(no)).then(function (d) {
         renderFiles(d.files);
-        renderUploadState(no, d.files, r && r.status);
+        renderUploadState(no, d.files, status);
+        if (r && r.aborted) {
+          var host = document.getElementById("fmsg");
+          if (host) {
+            host.innerHTML = '<div class="notice err">' +
+              esc(T("浏览器无法可靠保存附件状态，本次上传尚未开始，请处理浏览器存储问题后重试。")) +
+              "</div>";
+          }
+          return false;
+        }
         return true;
       });
     }).catch(function (e) {

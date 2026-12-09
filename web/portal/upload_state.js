@@ -112,53 +112,90 @@
     }
   }
 
-  /* One code path for both the wizard and the detail-page upload button.
-   * - all hashes are persisted before the first request (refresh cannot lie)
-   * - each file settles on its own: success removes its hash, failure keeps it
-   * - inflight map prevents a double click from submitting the same bytes twice
-   * - storage failures are surfaced, never swallowed
+  function sameHashes(list, expected) {
+    var a = (list || []).map(shaOf).filter(Boolean).sort();
+    var b = (expected || []).map(shaOf).filter(Boolean).sort();
+    if (a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  /* Persist and prove it: write, read back, compare hashes. A successful
+   * setItem() alone is not enough. */
+  function persist(store, no, list) {
+    var status = savePending(store, no, list);
+    if (status !== "ok") return { status: status, list: list };
+    var read = loadPending(store, no);
+    if (read.status !== "ok") return { status: read.status, list: list };
+    if (!sameHashes(read.list, list)) return { status: "mismatch", list: list };
+    return { status: "ok", list: read.list };
+  }
+
+  /* One code path for the wizard, the detail-page button and retries.
+   *
+   * Storage is a precondition, not a best effort:
+   * - all hashes are persisted AND read back before the first request
+   * - if that proof fails, no upload is attempted at all
+   * - each file settles on its own; if a later list update cannot be proven,
+   *   uploads stop and the state stays "cannot confirm"
+   * - inflight keys are request-scoped so two requests can upload the same bytes
    */
   function runUploads(opts) {
     var o = opts || {};
     var store = o.store;
-    var no = o.requestNo;
+    var no = String(o.requestNo || "");
     var post = o.post;
     var inflight = o.inflight || {};
     var items = (o.items || []).slice();
 
     var pending = loadPending(store, no).list;
     items.forEach(function (it) { pending = addPending(pending, it.meta); });
-    var status = savePending(store, no, pending);
-    var storageStatus = status;
+
+    var proof = persist(store, no, pending);
+    if (proof.status !== "ok") {
+      return Promise.resolve({ pending: pending, status: proof.status, aborted: true, posted: 0 });
+    }
+
+    var storageStatus = "ok";
+    var posted = 0;
+    var stopped = false;
+
+    function settle(it, ok) {
+      var cur = loadPending(store, no);
+      var list = ok ? removePending(cur.list, it.meta) : addPending(cur.list, it.meta);
+      var res = persist(store, no, list);
+      if (res.status !== "ok") {
+        storageStatus = res.status;
+        stopped = true;
+      }
+    }
 
     var chain = Promise.resolve();
     items.forEach(function (it) {
       chain = chain.then(function () {
+        if (stopped) return null;
         var sha = shaOf(it.meta);
-        if (sha && inflight[sha]) return null;
-        if (sha) inflight[sha] = true;
+        var key = no + "|" + sha;
+        if (sha && inflight[key]) return null;
+        if (sha) inflight[key] = true;
+        posted += 1;
         return Promise.resolve()
           .then(function () { return post(it.meta, it.file); })
-          .then(function () {
-            var cur = loadPending(store, no);
-            var list = removePending(cur.list, it.meta);
-            status = savePending(store, no, list);
-            if (status !== "ok") storageStatus = status;
-          })
-          .catch(function () {
-            var cur = loadPending(store, no);
-            var list = addPending(cur.list, it.meta);
-            status = savePending(store, no, list);
-            if (status !== "ok") storageStatus = status;
-          })
-          .then(function () { if (sha) delete inflight[sha]; });
+          .then(function () { settle(it, true); })
+          .catch(function () { settle(it, false); })
+          .then(function () { if (sha) delete inflight[key]; });
       });
     });
 
     return chain.then(function () {
       var cur = loadPending(store, no);
       var finalStatus = storageStatus !== "ok" ? storageStatus : cur.status;
-      return { pending: cur.list, status: finalStatus };
+      return {
+        pending: finalStatus === "ok" ? cur.list : pending,
+        status: finalStatus,
+        aborted: false,
+        posted: posted,
+      };
     });
   }
 

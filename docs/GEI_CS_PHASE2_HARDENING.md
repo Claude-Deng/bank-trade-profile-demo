@@ -97,3 +97,17 @@ bytes, identical bytes, partial failure, retry, refresh, quota failure, corrupt
 JSON, legacy entries without hash, foreign server hash, sequential single-file
 posts, duplicate-click, storage-failure completion guard). Run via
 `tests/test_upload_state_js.py`; full suite 422 passed.
+
+
+## Storage is a precondition (2026-12-09, last fix)
+
+`runUploads()` now persists the full pending list and proves it by reading the
+list back and comparing hashes before the first request. If that proof fails the
+call returns `aborted: true` and posts nothing; the page shows “upload did not
+start”. Mid-flight list updates are also verified: a failed update stops the
+remaining uploads and leaves the state unconfirmable (never “all uploaded”).
+Inflight keys are `requestNo|sha256`, so one request cannot block another.
+
+JS tests: 22 cases across `tests/js/upload_state.test.cjs` (13) and
+`tests/js/upload_guard.test.cjs` (9); both run from
+`tests/test_upload_state_js.py`.

@@ -18,7 +18,9 @@ NODE = shutil.which("node")
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
 def test_upload_state_js_suite():
     proc = subprocess.run(
-        [NODE, "--test", str(ROOT / "tests" / "js" / "upload_state.test.cjs")],
+        [NODE, "--test",
+         str(ROOT / "tests" / "js" / "upload_state.test.cjs"),
+         str(ROOT / "tests" / "js" / "upload_guard.test.cjs")],
         cwd=str(ROOT), capture_output=True, text=True, timeout=120,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
