@@ -114,11 +114,13 @@
       const isOpen = !!open[n.id];
       const hasKids = !!(n.children && n.children.length);
       const on = n.id === active;
-      return `<div class="nav-item${on ? " active" : ""}${hasKids ? " has-kids" : ""}" data-nav="${n.id}" data-depth="${depth}">
+      const tag = (n.href && !hasKids) ? "a" : "div";
+      const hrefAttr = tag === "a" ? ` href="${esc(n.href)}"` : "";
+      return `<${tag} class="nav-item${on ? " active" : ""}${hasKids ? " has-kids" : ""}" data-nav="${n.id}" data-depth="${depth}"${hrefAttr}>
           ${depth === 0 ? `<svg class="ic" viewBox="0 0 24 24" fill="currentColor">${ICONS[n.icon] || ICONS.company}</svg>` : ""}
           <span class="nav-t">${esc(T(n.key))}</span>
           ${hasKids ? `<span class="caret${isOpen ? " open" : ""}">&#9656;</span>` : ""}
-        </div>
+        </${tag}>
         ${hasKids && isOpen ? n.children.map((c) => item(c, depth + 1)).join("") : ""}`;
     };
     host.innerHTML = NAV.map((n) => item(n, 0)).join("");
