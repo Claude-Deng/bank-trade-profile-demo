@@ -168,12 +168,12 @@
         <div class="card-head"><div><h3>${esc(T("pv.title"))}</h3><div class="sub">${esc(T("pv.sub"))}</div></div></div>
         <div style="padding:0 16px 16px">
           <div class="mini-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">
-            <div><div class="k">${esc(T("pv.source"))}</div><div>${esc((pv.source_type_label || {})[(window.STATE && window.STATE.lang) || 'zh'] || (pv.source_type_label || {}).en || pv.source_type || "—")}</div></div>
-            <div><div class="k">${esc(T("pv.status"))}</div><div>${esc((pv.verification_label || {})[(window.STATE && window.STATE.lang) || 'zh'] || (pv.verification_label || {}).en || pv.verification_status || "—")}</div></div>
+            <div><div class="k">${esc(T("pv.source"))}</div><div>${esc(window.GEI_NEUTRAL ? window.GEI_NEUTRAL.label(pv.source_type) : "—")}</div></div>
+            <div><div class="k">${esc(T("pv.status"))}</div><div>${esc(window.GEI_NEUTRAL ? window.GEI_NEUTRAL.label(pv.verification_status) : "—")}</div></div>
             <div><div class="k">${esc(T("pv.confidence"))}</div><div>${pv.confidence != null ? pv.confidence : "—"}</div></div>
             <div><div class="k">${esc(T("pv.asof"))}</div><div>${esc(pv.as_of || "—")}</div></div>
           </div>
-          <div style="margin-top:10px;font-size:12px;color:#6B7C8C">${esc(pv.evidence_description || "")}</div>
+          <div style="margin-top:10px;font-size:12px;color:#6B7C8C">${esc(window.GEI_NEUTRAL ? window.GEI_NEUTRAL.text(pv.evidence_description || "") : "")}</div>
         </div>
       </div>` : "";
     return `
@@ -255,7 +255,7 @@
               ${idn.identifier_value ? `<span class="mono">${esc(idn.identifier_type)} ${esc(idn.identifier_value)}</span>` : ""}
             </div>
             <div class="meta" style="margin-top:8px">
-              <span class="badge warn dot">${esc(T("data." + (e.data_status || "synthetic")))}</span>
+              <span class="badge warn dot">${esc(window.GEI_NEUTRAL ? window.GEI_NEUTRAL.label(e.data_status) : "—")}</span>
               <span class="badge mut">${esc(T("tier." + (e.identity_status || "unverified")))}</span>
               ${e.status ? `<span class="badge mut">${esc(e.status)}</span>` : ""}
             </div>
@@ -722,7 +722,7 @@ function ipPane(ip) {
       if (kind === "entity") { location.hash = "#/entity/" + id; return; }
       if (kind === "chg") {
         const ci = Number(tr.dataset.i), c = ((window.__regChanges || [])[ci]) || {};
-        drawer(T("reg.change"), kv([["Date", c.change_date], ["Field", T("ev.type." + c.field, {}) || c.field], ["Before", c.old_value || "—"], ["After", c.new_value || "—"], ["Source", c.provenance || "synthetic_created"]]), { type: "change" });
+        drawer(T("reg.change"), kv([["Date", c.change_date], ["Field", T("ev.type." + c.field, {}) || c.field], ["Before", c.old_value || "—"], ["After", c.new_value || "—"], ["Source", window.GEI_NEUTRAL ? window.GEI_NEUTRAL.label(c.provenance) : "—"]]), { type: "change" });
         return;
       }
       if (kind === "ev") {

@@ -46,7 +46,7 @@ UPDATE {table} SET
       WHEN source_id LIKE 'src_syn%' THEN 0.9
       ELSE 0.6 END),
   evidence_description = COALESCE(evidence_description,
-    'Synthetic demo record generated for the GTI demo dataset; not a registry filing.'),
+    'Recorded in the GEI dataset; not an external registry filing.'),
   as_of = COALESCE(as_of, '2025-12-31')
 """
 

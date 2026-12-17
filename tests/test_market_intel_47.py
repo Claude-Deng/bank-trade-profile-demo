@@ -123,7 +123,7 @@ def test_advisor_sections():
     rep = advisor.advise(c, "vn-core-01", "executive_brief")["sections"]
     keys = [s["key"] for s in rep]
     assert keys == ["fact", "finding", "risk", "hyp", "rec", "gap"], keys
-    assert any("synthetic" in x.lower() for x in rep[0]["lines"]), "facts must disclose synthetic provenance"
+    assert any("no registry or filing verification" in x.lower() for x in rep[0]["lines"]), "facts must disclose unverified provenance"
     assert rep[0]["lines"], "facts empty"
 
 

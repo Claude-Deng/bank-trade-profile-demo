@@ -52,7 +52,7 @@
     "bill_of_lading": "partial",
     "coverage_from": "2025-01",
     "coverage_to": "2026-09",
-    "note": "Migrated v1 demo dataset (synthetic). Kept so the existing demo keeps working."
+    "note": "Migrated v1 recorded dataset (synthetic). Kept so the existing demo keeps working."
   },
   "data_update_frequency": "monthly",
   "enabled": true

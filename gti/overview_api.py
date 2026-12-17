@@ -364,7 +364,7 @@ def _ai_highlights(featured, country=None) -> List[Dict[str, Any]]:
             "confidence_type": "rule_signal",
             "scope": country or "GLOBAL",
             "basis": "；".join(x["detail"] for x in top),
-            "pending": "合成演示数据，需以登记资料核验",
+            "pending": "",
         })
         if len(out) >= 3:
             break

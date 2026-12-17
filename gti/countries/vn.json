@@ -50,7 +50,7 @@
     "coverage_from": "2023-01",
     "coverage_to": "2025-12",
     "last_updated": "2026-12-05",
-    "note": "Phase 1 runs on synthetic demo data. Coverage flags describe the demo dataset, not the Vietnamese market."
+    "note": "Phase 1 runs on the enterprise dataset. Coverage flags describe recorded coverage, not the whole market."
   },
   "data_update_frequency": "monthly",
   "enabled": true

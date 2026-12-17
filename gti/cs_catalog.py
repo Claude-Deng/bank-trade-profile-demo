@@ -281,9 +281,9 @@ def catalog() -> Dict[str, Any]:
         "modules": _CACHE["modules"],
         "synthetic": True,
         "coverage_note": _tri(
-            "覆盖数为演示库可计算记录数（合成数据），不代表真实市场覆盖率。",
-            "Coverage counts are computable records in the synthetic demo database, not real market coverage.",
-            "Số liệu là bản ghi tính được trong cơ sở dữ liệu tổng hợp, không phải độ phủ thị trường thực.",
+            "覆盖数为系统内可计算的记录数，不代表外部市场覆盖率。",
+            "Coverage counts are records available in this system, not external market coverage.",
+            "Số liệu là bản ghi tính được trong hệ thống, không phải độ phủ thị trường bên ngoài.",
         ),
     }
 

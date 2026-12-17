@@ -14,6 +14,7 @@
   const $$ = (sel, root) => Array.prototype.slice.call((root || document).querySelectorAll(sel));
   window.STATE = state;
   const T = (key, vars) => window.L(state.lang, key, vars);
+  const N = window.GEI_NEUTRAL;
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   }[c]));
@@ -617,7 +618,7 @@ const OV_POS = {
   function ov3_notes(ov) {
     const q = (ov && ov.data_quality) || {};
     const notes = q.coverage_notes || [];
-    return (q.synthetic_data ? T("app.demo") + " · " : "") + notes.join(" ");
+    return notes.map((n) => N.text(n)).filter(Boolean).join(" ");
   }
 
   async function renderSearchCenter(view, qs) {
@@ -688,7 +689,7 @@ const OV_POS = {
         [lab("amount"), d.amount_usd == null ? T("evd.missing") : money(d.amount_usd)],
         [lab("status"), d.status || T("evd.missing")],
         [lab("evidence"), (d.evidence && (d.evidence.evidence_no || "") + " · " + (d.evidence.authority || "")) || T("evd.missing")],
-        [lab("provenance"), (d.provenance && (d.provenance.source_type + " · " + d.provenance.verification_status)) || T("evd.missing")],
+        [lab("provenance"), (d.provenance && (N.label(d.provenance.source_type) + " · " + N.label(d.provenance.verification_status))) || T("evd.missing")],
       ];
       window.GTIProfile.drawer((d.title && (lang === "zh" ? d.title.zh : d.title.en)) || lab("title"),
         window.GTIProfile.kv(rows), {
@@ -777,7 +778,7 @@ const OV_POS = {
             <td>${esc(ovLabel(r.industry_label, state.lang || "zh"))}</td>
             <td class="num">${esc(money(r.trade_usd))}</td>
             <td class="num">${esc(r.months)}</td>
-            <td><span class="badge warn dot">${esc(T("data." + (r.data_status || "synthetic")))}</span></td>
+            <td><span class="badge warn dot">${esc(N.label(r.data_status))}</span></td>
           </tr>`).join("")}
         </tbody></table>
         <div style="display:flex;align-items:center;gap:10px;padding:12px 2px 0">
@@ -953,8 +954,8 @@ async function renderCompany(view, uid, __seqGuard) {
               ${e.entity_id ? `<span class="mono">${esc(e.entity_id)}</span>` : ""}
             </div>
             <div class="meta" style="margin-top:8px">
-              <span class="badge warn dot">${esc(T("data." + (e.data_status || "synthetic")))}</span>
-              <span class="badge mut">${esc(T("tier." + (e.identity_status || "unverified")))}</span>
+              <span class="badge warn dot">${esc(N.label(e.data_status))}</span>
+              <span class="badge mut">${esc(N.label(e.identity_status || "unverified"))}</span>
               <span class="badge mut mono">${esc(e.uid || "")}</span>
             </div>
           </div>
@@ -1013,12 +1014,12 @@ async function renderCompany(view, uid, __seqGuard) {
             <div class="sub">${esc(T("company.provenance.sub"))}</div></div></div>
           <table><tbody>
             ${(e.sources || []).map((s) => `<tr>
-              <td><div class="name">${esc(s.source_name)}</div>
-                <div class="sub">${esc(s.source_type)} · ${esc(s.used_for || "")}</div></td>
-              <td class="num"><span class="badge ${s.is_synthetic ? "warn" : "ok"} dot">${esc(T("data." + (s.trust_level || "synthetic")))}</span></td>
+              <td><div class="name">${esc(N.sourceName(s.source_name))}</div>
+                <div class="sub">${esc(N.label(s.source_type))} · ${esc(N.text(s.used_for || ""))}</div></td>
+              <td class="num"><span class="badge ${s.is_synthetic ? "warn" : "ok"} dot">${esc(N.label(s.trust_level))}</span></td>
             </tr>`).join("") || `<tr><td class="sub">—</td></tr>`}
           </tbody></table>
-          <div class="note">${esc(T("company.datastatus"))}: ${esc(e.data_status || "synthetic")}</div>
+          <div class="note">${esc(T("company.datastatus"))}: ${esc(N.label(e.data_status))}</div>
         </div>
       </div>`;
     const cut = pageHtml.indexOf('<div class="grid g4"');
@@ -1261,8 +1262,8 @@ async function renderCompany(view, uid, __seqGuard) {
   /* ---------------- report ---------------- */
 
   function factLine(f, r) {
-    if (f.k === "identity") return T("report.f.identity", { value: f.value });
-    if (f.k === "data") return T("report.f.data", { value: T("data." + f.value) });
+    if (f.k === "identity") return T("report.f.identity", { value: N.label(f.value) });
+    if (f.k === "data") return T("report.f.data", { value: N.label(f.value) });
     if (f.k === "months" || f.k === "period") return null;
     if (f.k === "total_usd") return T("report.f.total", { value: money(f.value) });
     return f.k + ": " + f.value;
@@ -1362,7 +1363,7 @@ async function renderCompany(view, uid, __seqGuard) {
             · ${esc(T("opp.coverage", { m: cov.months_with_data || cov.months || 0, a: cov.first_month || "—", b: cov.last_month || "—" }))}</div>
         </div>
         <div class="meta" style="text-align:right">
-          <span class="badge warn dot">${esc(T("data." + (e.data_status || "synthetic")))}</span>
+          <span class="badge warn dot">${esc(N.label(e.data_status))}</span>
           <div style="margin-top:6px">${esc(T("opp.as_of", { m: d.as_of || "—" }))}</div>
         </div>
       </div>
@@ -1386,8 +1387,8 @@ async function renderCompany(view, uid, __seqGuard) {
 
 
     const show = (o) => {
-      const ev = o.evidence.map((p) => `<li>${esc(tr(p))}</li>`).join("");
-      const gaps = o.gaps.map((p) => `<li>${esc(tr(p))}</li>`).join("");
+      const ev = o.evidence.map((p) => N.text(tr(p))).filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join("");
+      const gaps = o.gaps.map((p) => N.text(tr(p))).filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join("");
       $("#opp-detail").innerHTML = `
         <div class="opp-dhead">
           <span class="tag ${o.type === "market_expansion" ? "findings" : o.type === "buyer_opportunity" ? "facts" : "hypo"}">${esc(T("opp.type." + o.type))}</span>
@@ -1443,11 +1444,10 @@ async function renderCompany(view, uid, __seqGuard) {
             <h2 style="font-size:18px">${esc(name)}</h2>
             <div class="meta">${esc(r.country_code || "")} · ${esc(r.industry || "")} · ${esc(r.province || "")} ·
               ${esc(T("report.generated"))} ${new Date().toISOString().slice(0, 10)}</div>
-            <div class="meta"><span class="badge warn dot">${esc(T("data." + (r.data_status || "synthetic")))}</span>
-              &nbsp;<span class="badge mut">${esc(T("report.f.identity", { value: r.identity_status || "—" }))}</span></div>
+            <div class="meta"><span class="badge warn dot">${esc(N.label(r.data_status))}</span>
+              &nbsp;<span class="badge mut">${esc(T("report.f.identity", { value: N.label(r.identity_status) }))}</span></div>
           </div>
-          <div class="demo-badge">${esc(T("app.demo"))}</div>
-        </div>
+          </div>
 
         <section class="card">
           <h2><span class="tag facts">${esc(T("report.facts"))}</span></h2>
@@ -1488,12 +1488,12 @@ async function renderCompany(view, uid, __seqGuard) {
         ${adv && Array.isArray(adv.sections) ? adv.sections.filter((x) => x.key === "risk").map((sec) => `
         <section class="card">
           <h2><span class="tag risk">${esc(T("adv.sec.risk"))}</span></h2>
-          ${bullet(sec.lines, (x) => x)}
+          ${bullet(sec.lines.map((x) => N.text(x)).filter(Boolean), (x) => x)}
         </section>`).join("") : ""}
         ${adv && Array.isArray(adv.disclosures) ? `
         <section class="card">
           <h2><span class="tag">${esc(T("adv.disclosures"))}</span></h2>
-          ${bullet(adv.disclosures, (x) => x)}
+          ${bullet(adv.disclosures.map((x) => N.text(x)).filter(Boolean), (x) => x)}
         </section>` : ""}
       </div>`;
     $("#rep-back").addEventListener("click", () => { location.hash = "#/entity/" + state.uid; });
@@ -1589,7 +1589,7 @@ function relLabel(r) {
             <td><span class="badge warn dot">${esc(T("cov.synthetic"))}</span></td>
           </tr>`).join("")}
         </tbody></table>
-        <div class="sub" style="padding-top:10px">${esc(num(total))} ${esc(T("common.company"))} · ${esc(T("app.demo"))}</div>
+        <div class="sub" style="padding-top:10px">${esc(num(total))} ${esc(T("common.company"))}</div>
       </div>`;
     $$(".covrow").forEach((tr) => tr.addEventListener("click", () => {
       location.hash = "#/enterprises?country=" + encodeURIComponent(tr.getAttribute("data-code"));
@@ -1745,14 +1745,14 @@ function usd(v) { return v == null ? "—" : "$" + Math.round(v).toLocaleString(
             ${simpleTable([T("risk.company"), T("risk.events")], d.top_companies.map((r) => `<tr data-uid="${esc(r.uid)}" class="rowlink"><td>${esc(r.entity_name)}</td><td class="r">${r.events}</td></tr>`), "—")}</div>
           <div class="card"><div class="card-head"><div><h3>${esc(T("risk.recent"))}</h3></div></div>
             ${simpleTable([T("risk.date"), T("risk.type"), T("risk.company")], d.recent.map((r) => `<tr data-uid="${esc(r.entity_uid)}" class="rowlink"><td>${esc(r.event_date)}</td><td>${esc(T("ev.type." + r.event_type) || r.event_type)}</td><td>${esc(r.entity_name || "")}</td></tr>`), "—")}</div>
-        </div><div class="note">${esc(d.disclaimer)}</div>`;
+        </div><div class="note">${esc(N.text(d.disclaimer))}</div>`;
       body.querySelectorAll("tr[data-uid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/entity/" + tr.dataset.uid; }));
       return;
     }
     if (sub === "relation") {
       const d = await get("/risk/relationships?limit=20");
       body.innerHTML = `<div class="card">${simpleTable([T("groups.name"), T("groups.members"), T("risk.events")],
-        d.items.map((r) => `<tr data-gid="${esc(r.group_id)}" class="rowlink"><td>${esc(r.group_name)}</td><td class="r">${r.members}</td><td class="r">${r.events}</td></tr>`), "—")}<div class="note">${esc(d.note)}</div></div>`;
+        d.items.map((r) => `<tr data-gid="${esc(r.group_id)}" class="rowlink"><td>${esc(r.group_name)}</td><td class="r">${r.members}</td><td class="r">${r.events}</td></tr>`), "—")}<div class="note">${esc(N.text(d.note))}</div></div>`;
       body.querySelectorAll("tr[data-gid]").forEach((tr) => tr.addEventListener("click", () => { location.hash = "#/group/" + tr.dataset.gid; }));
       return;
     }

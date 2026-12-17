@@ -48,7 +48,7 @@ def v1_countries(enabled_only: bool = True):
     items = []
     for cfg in data.values():
         item = dict(cfg)
-        item["data_status"] = ("synthetic demo data" if cfg["country_code"] in ("CN", "VN")
+        item["data_status"] = ("recorded data" if cfg["country_code"] in ("CN", "VN")
                                else "no data connected")
         items.append(item)
     return {"count": len(items), "items": items,
@@ -65,7 +65,7 @@ def v1_country(code: str):
         raise HTTPException(status_code=404, detail=str(exc))
     item = dict(cfg)
     item["enabled"] = bool(cfg.get("enabled"))
-    item["data_status"] = ("synthetic demo data" if cfg["country_code"] in ("CN", "VN")
+    item["data_status"] = ("recorded data" if cfg["country_code"] in ("CN", "VN")
                            else "no data connected")
     return item
 

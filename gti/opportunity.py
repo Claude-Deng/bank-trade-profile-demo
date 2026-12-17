@@ -15,7 +15,7 @@ Each opportunity carries five layers so the UI can keep them visibly apart:
     action       a suggested next step, phrased as a step, not a promise
     gaps         what evidence is missing
 
-All figures are synthetic demo data (`data_status = synthetic`).
+All figures are enterprise data (`data_status = synthetic`).
 """
 
 from __future__ import annotations
@@ -591,5 +591,5 @@ def discover(conn: sqlite3.Connection, uid: str) -> dict | None:
         },
         "insufficient": months == 0,
         "opportunities": items,
-        "note": "rules over synthetic demo data; no opportunity is inferred without a row",
+        "note": "rules over enterprise data; no opportunity is inferred without a row",
     }

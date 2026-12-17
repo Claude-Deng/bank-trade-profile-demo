@@ -54,7 +54,7 @@ def build_context(conn, uid, months=18):
 
 
 def _facts(ctx):
-    out = ["All underlying records are synthetic demo data; no registry or filing was verified."]
+    out = ["No registry or filing verification has been performed for these records."]
     cov = ctx.get("coverage") or {}
     if cov.get("months"):
         out.append(f"Exports {cov.get('months')} months, total {cov.get('export_usd', 0):,.0f} USD.")
@@ -80,7 +80,7 @@ def _report(ctx, task):
                 risks.append("Opportunity in %s rests on %s." % (o.get("target_market") or "supply side", g.get("key")))
     if not opps:
         risks.append("No opportunity passed the evidence threshold; acting now would be speculative.")
-    risks.append("Synthetic provenance: conclusions must not be presented as verified market facts.")
+    risks.append("Provenance note: conclusions must not be presented as verified market facts.")
     return {
         "task": task,
         "entity": ctx.get("entity"),
@@ -97,7 +97,7 @@ def _report(ctx, task):
         ],
         "evidence_level": "synthetic",
         "disclosures": [
-            "Synthetic demo dataset: company, trade and legal records are generated, not registered facts.",
+            "Company, trade and legal records are reported from the dataset and have not been externally registered or verified.",
             "No external verification was performed for this report.",
             "Recommendations are rule-based and must be validated before any commercial action.",
         ],

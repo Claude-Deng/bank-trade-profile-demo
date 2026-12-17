@@ -76,7 +76,7 @@ window.GTIViewer = {
   }).join("");
   const sections = (adv.sections || []).map((sec) => `<div class="layer">
       <div class="lay-h">${esc(sec.key ? T("adv.sec." + sec.key) : sec.title)}</div>
-      <ul>${sec.lines.map((l) => `<li>${esc(l.indexOf(".") > 0 && l.indexOf(" ") < 0 ? T(l) : l)}</li>`).join("")}</ul>
+      <ul>${sec.lines.map((l) => (l.indexOf(".") > 0 && l.indexOf(" ") < 0 ? T(l) : l)).map((x) => window.GEI_NEUTRAL ? window.GEI_NEUTRAL.text(x) : x).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
     </div>`).join("");
   host.addEventListener("click", (e) => {
     const tr = e.target.closest(".opp-row");
